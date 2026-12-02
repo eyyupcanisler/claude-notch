@@ -51,18 +51,14 @@ struct ExpandedToolbar: View {
       .frame(width: sideWidth)
       .notchEnter(0)
       Color.clear.frame(width: notchWidth)
-      HStack(spacing: 8) {
-        if settings.usageEnabled, let u = modules.usage.usage?.live(at: Date()), u.primary != nil {
-          BandUsage(usage: u)
-        }
-        if settings.usageEnabled, let a = modules.usage.agy {
-          BandAgyUsage(usage: a, now: Date())
-        }
-        BandChips(store: store, actions: actions)
-      }
-        .padding(.trailing, 12)
-        .frame(width: sideWidth, alignment: .trailing)
-        .notchEnter(0)
+      BandStatus(
+        claude: settings.usageEnabled ? modules.usage.usage?.live(at: Date()) : nil,
+        agy: settings.usageEnabled ? modules.usage.agy : nil,
+        permissions: store.pending.count, working: store.activeWorkingCount, now: Date(),
+        showCards: actions.showCards
+      )
+      .frame(width: sideWidth, alignment: .trailing)
+      .notchEnter(0)
     }
   }
 
@@ -73,26 +69,70 @@ struct ExpandedToolbar: View {
   }
 }
 
+/// The band's right side: the plan meters beside the notch, the status chips at the far end.
+/// It must not be wider than its half of the band, because the rest slides under the camera
+/// housing where nobody sees it (an old agy reading once pushed Claude's meter there). So it
+/// gives things up until it fits: "N working" first (the rows below show that), then agy's
+/// meter. An old agy reading goes before "N working": it shows with its age or not at all.
+struct BandStatus: View {
+  /// Claude's live windows; nil: nothing to show, or the module is off.
+  let claude: PlanUsage?
+  let agy: AgyUsage?
+  let permissions: Int
+  let working: Int
+  let now: Date
+  let showCards: @MainActor () -> Void
+
+  var body: some View {
+    let oldAgy = agy?.isStale(at: now) ?? false
+    // The first row that fits. Claude's meter and the permissions chip are in all of them.
+    ViewThatFits(in: .horizontal) {
+      row(showAgy: true, showWorking: true)
+      row(showAgy: !oldAgy, showWorking: oldAgy)
+      row(showAgy: false, showWorking: true)
+      row(showAgy: false, showWorking: false)
+    }
+    // 2 pt: the ring's stroke reaches past its frame, toward the housing.
+    .padding(.leading, 2)
+    .padding(.trailing, 10)
+  }
+
+  private func row(showAgy: Bool, showWorking: Bool) -> some View {
+    let chips = permissions > 0 || (showWorking && working > 0)
+    return HStack(spacing: 0) {
+      // Fixed size: a squeezed row drops agy's label first, and a bare percentage reads as
+      // Claude's.
+      HStack(spacing: 6) {
+        if let claude, claude.primary != nil { BandUsage(usage: claude) }
+        if showAgy, let agy { BandAgyUsage(usage: agy, now: now) }
+      }
+      .fixedSize()
+      // The gap counts toward the width that must fit, so only when chips follow it.
+      Spacer(minLength: chips ? 6 : 0)
+      BandChips(
+        permissions: permissions, working: showWorking ? working : 0, showCards: showCards)
+    }
+  }
+}
+
 /// "N permissions" (shows the oldest card) and "N working", in the band.
 struct BandChips: View {
-  let store: SessionStore
-  let actions: NotchActions
+  let permissions: Int
+  let working: Int
+  let showCards: @MainActor () -> Void
   @Environment(\.notchTheme) private var theme
 
   var body: some View {
     HStack(spacing: 5) {
-      Spacer(minLength: 0)
-      if !store.pending.isEmpty {
-        Button(action: actions.showCards) {
-          BandChip(text: loc("\(store.pending.count) permissions"), color: theme.needs, solid: true)
+      if permissions > 0 {
+        Button(action: showCards) {
+          BandChip(text: loc("\(permissions) permissions"), color: theme.needs, solid: true)
         }
         .buttonStyle(.plain)
         .help("Show the oldest request")
       }
-      if store.activeWorkingCount > 0 {
-        BandChip(
-          text: loc("\(store.activeWorkingCount) working"), color: theme.working,
-          solid: false)
+      if working > 0 {
+        BandChip(text: loc("\(working) working"), color: theme.working, solid: false)
       }
     }
   }

@@ -454,6 +454,32 @@ final class PlanUsageTests: XCTestCase {
     XCTAssertEqual(five.alert(shown: [], at: t0, weekly: true)?.kind, .fiveHour)
   }
 
+  /// Every chat writes the same file with the numbers of its own last reply, so an idle chat
+  /// brings back an older, lower one (seen live: 95% → 91% → 95% within four seconds).
+  func testAnIdleChatCannotLowerTheSameWindow() {
+    let week = Date(timeIntervalSince1970: 1_795_068_000)
+    let five = Date(timeIntervalSince1970: 1_738_425_600)
+    func usage(_ f: Double, _ s: Double, week w: Date) -> PlanUsage {
+      PlanUsage(
+        fiveHour: .init(percent: f, resetsAt: five), sevenDay: .init(percent: s, resetsAt: w),
+        readAt: t0)
+    }
+    let seen = usage(40, 95, week: week)
+
+    let stale = usage(12, 91, week: week).keepingHigher(than: seen)
+    XCTAssertEqual(stale.fiveHour?.percent, 40)
+    XCTAssertEqual(stale.sevenDay?.percent, 95)
+
+    XCTAssertEqual(usage(40, 96, week: week).keepingHigher(than: seen).sevenDay?.percent, 96)
+    // A new window (another reset time) starts low.
+    let next = week.addingTimeInterval(7 * 86_400)
+    XCTAssertEqual(usage(40, 2, week: next).keepingHigher(than: seen).sevenDay?.percent, 2)
+    XCTAssertEqual(usage(40, 91, week: week).keepingHigher(than: nil).sevenDay?.percent, 91)
+    // A window the new reading does not have stays absent.
+    let weekOnly = PlanUsage(fiveHour: nil, sevenDay: seen.sevenDay, readAt: t0)
+    XCTAssertNil(weekOnly.keepingHigher(than: seen).fiveHour)
+  }
+
   func testLiveWarningsDropPassedResets() {
     let keys: Set<String> = ["1795068000:80", "1795068000:95", "1738425600:80", "junk"]
     let now = Date(timeIntervalSince1970: 1_790_000_000)

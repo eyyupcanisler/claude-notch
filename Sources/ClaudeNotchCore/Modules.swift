@@ -612,6 +612,21 @@ public struct PlanUsage: Sendable, Equatable {
     return u.fiveHour == nil && u.sevenDay == nil ? nil : u
   }
 
+  /// This reading, taken after `old`. Every chat writes the same file with the numbers of its
+  /// own last reply, so an idle chat brings back an older, lower one. Usage only grows within a
+  /// window, so for the same reset time the higher number stays.
+  public func keepingHigher(than old: PlanUsage?) -> PlanUsage {
+    func pick(_ new: Window?, _ was: Window?) -> Window? {
+      guard let new, let was, new.resetsAt == was.resetsAt, was.percent > new.percent else {
+        return new
+      }
+      return was
+    }
+    return PlanUsage(
+      fiveHour: pick(fiveHour, old?.fiveHour), sevenDay: pick(sevenDay, old?.sevenDay),
+      readAt: readAt)
+  }
+
   /// Windows still running at `now` (a passed reset means the number is stale).
   public func live(at now: Date) -> PlanUsage {
     PlanUsage(

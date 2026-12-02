@@ -123,7 +123,7 @@ Change them in Settings → Shortcuts (there is a Caps Lock "Hyper key" preset t
 git clone https://github.com/eyyupcanisler/claude-notch.git
 cd claude-notch
 ./install.sh                  # builds this checkout and does everything the one-liner does
-swift build && swift test     # the Core library holds the logic and the tests
+swift build && swift test     # logic and most tests: Core; view layout: ClaudeNotchTests
 ```
 
 `./install.sh --help` lists its options (`--no-statusline`, `--no-login`, …).

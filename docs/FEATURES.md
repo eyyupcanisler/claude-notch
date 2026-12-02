@@ -125,6 +125,13 @@ long one: what each part does, the settings behind it, and how it works inside.
   status line, so *Connect* (Settings → General, or the installer) makes the notch's small
   bridge the status line command: it hands the numbers to the notch and then runs the
   status line you had, unchanged (none: it prints nothing). Remove puts your old one back.
+  Every chat reports the numbers of its own last reply, so an idle one can send an old, lower
+  figure: until a window resets, the notch keeps the highest it has read (a limit lowered
+  mid-window shows after the reset or a restart of the app).
+  In the open panel Claude's ring sits right beside the notch, with agy's (labelled `agy`)
+  after it. When that side runs out of room, the *N working* chip and agy's ring give way,
+  so nothing slides under the camera. An agy reading older than 15 minutes is greyed and
+  shows its age, or is left out when the age does not fit.
 - **Hide a chat.** Hover a row and click the crossed-out eye: the chat leaves the panel and the
   status line, and its terminal and process stay as they are. It comes back by itself when it
   does something new: you type in it, a turn ends or fails, or it needs you (a permission
@@ -261,7 +268,7 @@ off; default: off).
 ## Development
 
 ```sh
-swift build && swift test   # the Core library has the logic and the tests
+swift build && swift test   # logic and its tests: ClaudeNotchCore; view layout: ClaudeNotchTests
 scripts/demo/record.sh      # re-records docs/demo.gif with made-up sessions (needs ffmpeg)
 scripts/make-release.sh 1.0.1  # builds the zip and publishes a GitHub release
 ```
