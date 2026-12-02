@@ -920,10 +920,10 @@ public struct TimerAlarm: Sendable, Equatable {
     self.muted = muted
   }
 
-  /// Whether the module chime is muted: a Focus or silent mode (`FocusIslands`), or quiet
-  /// hours (which mute every ClaudeNotch sound).
-  public static func chimeMuted(focusActive: Bool, silentMode: Bool, quietHours: Bool) -> Bool {
-    quietHours || !FocusIslands.playsModuleSound(focusActive: focusActive, silentMode: silentMode)
+  /// Whether the module chime is muted: in Quiet or Meeting (`AlertMode.playsSounds`, which a
+  /// Focus or a call gives too), or in the quiet hours (which mute every ClaudeNotch sound).
+  public static func chimeMuted(mode: AlertMode, quietHours: Bool) -> Bool {
+    quietHours || !mode.playsSounds
   }
 
   /// A touch at `now` answers with pulses: only when muted, within `pulseWindow`.

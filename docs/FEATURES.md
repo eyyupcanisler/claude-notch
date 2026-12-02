@@ -30,8 +30,9 @@ long one: what each part does, the settings behind it, and how it works inside.
   while its wing shows. Then both shrink to a small colored mark (a dot and a
   shield, ?, ! or check; a count when several are waiting). Only what blocks Claude keeps its
   mark: a permission request, question, plan approval or wait for input stays until handled;
-  done, errors and module notes leave none (the status line keeps them). Under a Focus only
-  those blocking ones show, and only as the mark (see below). Settings →
+  done, errors and module notes leave none (the status line keeps them). In Quiet (which Do
+  Not Disturb gives by default) only those blocking ones show, and only as the mark; in
+  Meeting nothing shows beside the notch (see below). Settings →
   *Bildirimler → Çentiğin yanında yalnızca küçük bir işaret göster* (Notifications → Show only a
   small mark beside the notch; also under General → Appearance; default off) skips the 4 s of
   text. Clicking the wings opens the panel (a terminal-only question jumps to its terminal);
@@ -87,8 +88,8 @@ long one: what each part does, the settings behind it, and how it works inside.
   terminal zilini çal* (Notifications → Ring the terminal bell when Claude Code notifies;
   default off) rings that session's terminal bell on every Claude Code notification
   (permission, question, waiting for input): Ghostty puts 🔔 on the tab until you look at it,
-  Terminal and iTerm2 mark the tab (and beep, unless their bell is set to visual). In silent
-  mode only what needs an answer rings. Nothing rings while the app is not running. If Claude
+  Terminal and iTerm2 mark the tab (and beep, unless their bell is set to visual). In Quiet
+  and Meeting only what needs an answer rings. Nothing rings while the app is not running. If Claude
   Code itself is set to ring the bell (`preferredNotifChannel`: `terminal_bell`), each
   notification rings twice.
 - **The panel.** Hover the notch: every session with its status, the turn's elapsed time in
@@ -146,8 +147,8 @@ long one: what each part does, the settings behind it, and how it works inside.
   when the timer starts and dip when you pause or resume it. When a phase ends (a focus
   block, a break or a plain timer) they turn **violet**, a colour nothing else in the notch
   uses, with a soft glow breathing around them, until you see it: open the notch, click the
-  timer or start the next phase (also during a Focus / Do Not Disturb, when no note shows).
-  When the chime is muted (silent mode, quiet hours or a Focus), the trackpad answers a finger
+  timer or start the next phase (also in Quiet or Meeting, when no note shows).
+  When the chime is muted (Quiet, Meeting or quiet hours), the trackpad answers a finger
   resting on it (no click) with a few pulses for 10 minutes, also with the screen off: touch
   it to check whether your timer ended. (The trackpad cannot pulse on its own, without a
   finger; noticing a resting finger uses Apple's private MultitouchSupport framework, and
@@ -161,19 +162,20 @@ long one: what each part does, the settings behind it, and how it works inside.
   Calendar reminders with a **Join** button (macOS Calendar or Google Calendar directly),
   Spotify cover and controls, a clipboard shelf with pinning (one folded line in the panel:
   click it to see the copied items), weather, plan usage, battery,
-  quiet hours and a silent mode.
+  quiet hours and three modes: Normal, Quiet and Meeting (see below).
 - **Settings without leaving the notch.** ⚙ in the panel's top bar turns the panel into
   **Quick settings**: rows, status colors, open on hover, small mark only, the timer (on/off,
   where it shows, the default Pomodoro), the six modules, Claude's sounds (one switch for all
   four, and a tick for each of permission, question, done and error; ticking one plays it),
-  silent mode and quiet hours, all live. A line appears under a switch only when something
-  needs you (calendar access, Spotify permission, no weather city, plan usage not connected),
-  and under the Sound card when quiet hours or a Focus mute the sounds right now. **All settings…** opens the Settings
+  the mode (Normal, Quiet, Meeting) with a grey line saying why it is what it is, quiet hours,
+  and an **Automatic** card (*Do Not Disturb means* Quiet or Meeting; *Detect calls*), all
+  live. A line appears under a switch only when something needs you (calendar access, Spotify
+  permission, no weather city, plan usage not connected). **All settings…** opens the Settings
   window for setup (Claude Code connection, calendar source and Google sign-in, weather city,
   shortcuts, permissions, language, startup). In the window each setting is one short line; its
   longer explanation is behind the ⓘ beside it. While Quick settings are open nothing behind
   them can be allowed or answered: ⌃⌥Y / ⌃⌥N bring the list back first, and a new request does
-  too. Silent mode also mutes the timer and calendar chimes.
+  too.
 - **Light on the machine.** Event-driven: no polling loops while idle, ~40 MB with the panel
   closed. Works on external displays too (a pill stands in for the notch).
 
@@ -212,24 +214,47 @@ jumps...), and **Varsayılana dön** (Reset to defaults) goes back to ⌃⌥. No
 you press one of them. The Hyper preset needs a tool that turns Caps Lock
 into ⌃⌥⇧⌘: Raycast (Settings → Advanced → Hyper Key), Hyperkey or Karabiner-Elements.
 
-## Do Not Disturb and other Focus modes
+## Normal, Quiet, Meeting: Do Not Disturb and calls
 
-ClaudeNotch follows macOS's own Focus state by itself: it reads
-`~/Library/DoNotDisturb/DB/Assertions.json` (every Focus that is on, Do Not Disturb or another,
-by hand or by a schedule, is a record there) and watches it for changes. The rules for the
-wings are two sentences:
+How much ClaudeNotch may interrupt is one of three modes, picked in Quick settings (*Sound →
+Mode*), in the 🔔 menu of the panel's top bar, or in Settings → Notifications:
 
-- **Focus off:** everything (permission requests, questions, plan approvals, waits for input,
+- **Normal:** everything (permission requests, questions, plan approvals, waits for input,
   finished runs, errors, module notes) shows its text for 4 s, or its mark at once with *Show
-  only a small mark*; afterwards only what blocks Claude (permission, question, plan, waiting)
-  keeps a mark, until you handle it.
-- **Focus on:** only what blocks Claude shows (in either question mode), and only as the small
-  mark, never the 4 s text; it stays until you handle it. Finished runs, errors and module
-  notes show nothing beside the notch; the status line still shows them.
+  only a small mark*, and plays your ticked sounds; afterwards only what blocks Claude
+  (permission, question, plan, waiting) keeps a mark, until you handle it.
+- **Quiet:** only what blocks Claude shows (in either question mode), and only as the small
+  mark, never the 4 s text; it stays until you handle it. **Nothing makes a sound**: not
+  Claude's sounds, not the timer or calendar chimes. Finished runs, errors and module notes
+  show nothing beside the notch; the status line and the panel still show them.
+- **Meeting:** nothing shows beside the notch and nothing makes a sound; everything waits in
+  the panel. Marks are hidden, not dropped: what still waits for you shows again when the
+  meeting ends.
 
-Sounds follow the same rule: under a Focus only what blocks Claude plays its sound (permission
-requests, questions, plan approvals, waits for input); finished runs, errors and the module
-chimes (timer, calendar reminder) are silent.
+In every mode a finished timer still turns violet (the trackpad pulses answer a touch when the
+chime is muted), the panel shows everything when you open it, and the terminal bell rings in
+Quiet and Meeting only for a notification that needs an answer.
+
+**Automatic.** The mode follows two things by itself, and the strongest one wins (Meeting over
+Quiet over Normal):
+
+- **A Focus**, Do Not Disturb or any other: ClaudeNotch reads
+  `~/Library/DoNotDisturb/DB/Assertions.json` (every Focus that is on, by hand or by a
+  schedule, is a record there) and watches it for changes. *Do Not Disturb means* picks what a
+  Focus gives: Quiet (the default) or Meeting.
+- **Calls** (*Detect calls*, on by default): a microphone in use by any app gives Quiet, a
+  camera in use gives Meeting, the same thing the orange and green dots in the menu bar show.
+  ClaudeNotch only asks macOS whether they are in use (CoreAudio and CoreMediaIO): it opens no
+  device, records nothing and needs no permission. Dictation is not a call: Superwhisper,
+  Claude Code's and agy's voice input (and a few well-known dictation apps) never switch the
+  mode. Your own choice comes back 30 s after both are off, so a short gap in a call does not
+  flip the mode; meanwhile the line says so ("The camera is off now: Meeting ends within
+  30 s.").
+
+While something automatic is on, the weaker choices are greyed (in the Settings window they
+are left out of the list) and the line under the mode says why ("The camera is in use: Meeting until it ends."). A stronger choice of your own
+still applies, and your choice is kept for when the automatic one ends. To override a wrong
+detection, turn *Detect calls* off.
 
 Settings → *Bildirimler → Odağı açık say* (Notifications → Treat Focus as on; default off) is a
 backup: Focus counts as on when macOS or this switch says so. If the app cannot read that file
@@ -246,7 +271,9 @@ okunamıyor* (Can't read the macOS Focus state)), two Shortcuts automations can 
 
 The app reads the new value at once. Other Focus modes work the same way. With
 `CLAUDE_NOTCH_DEBUG=1`, `/debug/state` shows what the app sees under `ui.focus` (`file`: on /
-off / unknown, `file_readable`, `file_error` (why it can't be read), `shortcuts`, `on`).
+off / unknown, `file_readable`, `file_error` (why it can't be read), `shortcuts`, `on`), and
+the mode under `ui.mode` (`chosen`, `now`, `reason`, `floor`, `microphone`, `camera`, and what
+macOS said before the 30 s hold as `raw_microphone`, `raw_camera`).
 
 ## Google Calendar (optional)
 

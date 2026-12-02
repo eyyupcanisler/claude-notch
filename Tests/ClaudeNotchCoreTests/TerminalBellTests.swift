@@ -22,16 +22,18 @@ final class TerminalBellTests: XCTestCase {
     XCTAssertFalse(TerminalBell.rings(notificationType: "auth_success"))
   }
 
-  /// Silent mode lets only what needs an answer ring, as it does for islands and sounds.
-  func testSilentModeRingsOnlyWhatNeedsAnAnswer() {
-    for type in ["permission_prompt", "agent_needs_input", "elicitation_dialog"] {
-      XCTAssertTrue(TerminalBell.ringsNow(notificationType: type, silentMode: true), type)
+  /// Quiet and Meeting let only what needs an answer ring, as Quiet does beside the notch.
+  func testQuietAndMeetingRingOnlyWhatNeedsAnAnswer() {
+    for mode in [AlertMode.quiet, .meeting] {
+      for type in ["permission_prompt", "agent_needs_input", "elicitation_dialog"] {
+        XCTAssertTrue(TerminalBell.ringsNow(notificationType: type, mode: mode), "\(type) \(mode)")
+      }
+      XCTAssertFalse(TerminalBell.ringsNow(notificationType: "idle_prompt", mode: mode))
+      XCTAssertFalse(TerminalBell.ringsNow(notificationType: nil, mode: mode))
     }
-    XCTAssertFalse(TerminalBell.ringsNow(notificationType: "idle_prompt", silentMode: true))
-    XCTAssertFalse(TerminalBell.ringsNow(notificationType: nil, silentMode: true))
-    XCTAssertTrue(TerminalBell.ringsNow(notificationType: "idle_prompt", silentMode: false))
-    XCTAssertTrue(TerminalBell.ringsNow(notificationType: nil, silentMode: false))
-    XCTAssertFalse(TerminalBell.ringsNow(notificationType: "auth_success", silentMode: false))
+    XCTAssertTrue(TerminalBell.ringsNow(notificationType: "idle_prompt", mode: .normal))
+    XCTAssertTrue(TerminalBell.ringsNow(notificationType: nil, mode: .normal))
+    XCTAssertFalse(TerminalBell.ringsNow(notificationType: "auth_success", mode: .normal))
   }
 
   func testOnlyTerminalDevicePathsAreWritten() {

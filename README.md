@@ -74,7 +74,8 @@ This removes the app, the hooks and the status line bridge, and puts your old st
   of the 5-hour limit (and of the weekly one, if you turn that on).
 - **Small extras, all optional:** focus timer (a small ear beside the notch while it runs, so
   your browser tabs stay free), calendar reminders with a Join button, Spotify,
-  clipboard shelf, weather, quiet hours, Do Not Disturb awareness.
+  clipboard shelf, weather, quiet hours, and Normal / Quiet / Meeting modes that follow Do Not
+  Disturb and your calls (microphone or camera in use) by themselves.
 
 The app speaks English and Turkish: it follows your Mac's language (Settings → General →
 Language changes it). Every feature in detail, with its settings:

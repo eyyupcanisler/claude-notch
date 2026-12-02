@@ -417,7 +417,22 @@ struct SettingsView: View {
           Toggle(isOn: $settings.focusActive) {
             HStack(spacing: 4) {
               Text("Act as if Focus is on")
-              InfoButton(loc("A Focus such as Do Not Disturb is detected automatically. During a Focus, only what blocks Claude shows (as a small mark) and makes a sound; the rest shows only in the line under the notch. This switch is a backup for when a Focus is not detected."))
+              InfoButton(loc("A Focus such as Do Not Disturb is detected automatically and turns on Quiet or Meeting (Do Not Disturb means). This switch is a backup for when a Focus is not detected."))
+            }
+          }
+          Picker(selection: $settings.dndMeans) {
+            Text(AlertModeText.title(.quiet)).tag(AlertMode.quiet)
+            Text(AlertModeText.title(.meeting)).tag(AlertMode.meeting)
+          } label: {
+            HStack(spacing: 4) {
+              Text("Do Not Disturb means")
+              InfoButton(loc("What ClaudeNotch does while a macOS Focus is on: Do Not Disturb or any other Focus."))
+            }
+          }
+          Toggle(isOn: $settings.detectCalls) {
+            HStack(spacing: 4) {
+              Text("Detect calls")
+              InfoButton(AlertModeText.detectInfo)
             }
           }
           if settings.systemFocus == .unknown && !NotchSettings.isDemo {
@@ -431,7 +446,7 @@ struct SettingsView: View {
           Toggle(isOn: $settings.terminalBell) {
             HStack(spacing: 4) {
               Text("Terminal bell for Claude notifications")
-              InfoButton(loc("Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In silent mode only those that need an answer ring."))
+              InfoButton(loc("Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring."))
             }
           }
         }
@@ -474,12 +489,23 @@ struct SettingsView: View {
               .disabled(!settings.soundEnabled(e))
             }
           }
-          Toggle(isOn: $settings.silentMode) {
+          Picker(
+            selection: Binding(get: { settings.mode }, set: { settings.pickMode($0) })
+          ) {
+            // Only the modes that can apply now: a pop-up's items ignore `.disabled`. The
+            // line under it says why the others are missing.
+            ForEach(AlertMode.allCases.filter { $0 >= settings.alertState.floor }, id: \.self) {
+              Text(AlertModeText.title($0)).tag($0)
+            }
+          } label: {
             HStack(spacing: 4) {
-              Text("Silent mode")
-              InfoButton(loc("Only permission requests and questions show beside the notch and make a sound; the panel still shows everything. Timer and calendar chimes are muted too. The 🔔 in the panel band does the same."))
+              Text("Mode")
+              InfoButton(AlertModeText.info)
             }
           }
+          Text(AlertModeText.line(settings))
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
           Toggle(isOn: $settings.quietHours) {
             HStack(spacing: 4) {
               Text("Quiet hours")

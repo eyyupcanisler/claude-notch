@@ -27,13 +27,7 @@ struct ExpandedToolbar: View {
           icon: "gearshape", label: loc("Quick settings"), active: ui.quickSettings,
           action: actions.toggleQuickSettings)
         BandQuitButton(quit: actions.quit)
-        BandIconButton(
-          icon: settings.silentMode ? "bell.slash.fill" : "bell",
-          label: settings.silentMode
-            ? loc("Silent mode is on: only permission requests and questions") : loc("Turn on silent mode"),
-          active: settings.silentMode,
-          tint: settings.silentMode ? theme.needs : nil
-        ) { settings.silentMode.toggle() }
+        AlertModeMenu(settings: settings)
         if settings.timerEnabled, case .idle = modules.timer.state, modules.timerDraft == nil {
           TimerStartMenu(modules: modules, settings: settings)
         }
@@ -241,6 +235,50 @@ struct BandIconButton: View {
     .onHover { hover = $0 }
     .help(label)
     .accessibilityLabel(label)
+  }
+}
+
+/// The band's 🔔: the three modes (`AlertMode`) in a menu, the one in effect ticked, the
+/// ones an automatic level rules out greyed, and the line saying why. Tinted while not Normal.
+struct AlertModeMenu: View {
+  let settings: NotchSettings
+  @State private var hover = false
+  @Environment(\.notchTheme) private var theme
+
+  var body: some View {
+    let state = settings.alertState
+    let name = AlertModeText.bandLabel(state.mode)
+    Menu {
+      // One toggle per mode (the menu draws the tick), not a Picker: a Picker's items inside a
+      // menu ignore `.disabled`, so Normal looked clickable during a call.
+      ForEach(AlertMode.allCases, id: \.self) { mode in
+        Toggle(
+          AlertModeText.title(mode),
+          isOn: Binding(get: { state.mode == mode }, set: { _ in settings.pickMode(mode) })
+        )
+        .disabled(mode < state.floor)
+      }
+      Divider()
+      Text(AlertModeText.line(settings))
+    } label: {
+      Image(systemName: AlertModeText.icon(state.mode))
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(
+          state.mode != .normal
+            ? theme.needs : (hover ? NotchTheme.bandInk : NotchTheme.bandSecondary))
+        .frame(width: 24, height: 24)
+        .background(Circle().fill(.white.opacity(hover ? 0.12 : 0)))
+        .contentShape(Rectangle())
+    }
+    // The button menu style with a plain button keeps the label's own colours (the borderless
+    // menu style draws the symbol as a white template, so the tint never showed).
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .onHover { hover = $0 }
+    .help(name)
+    .accessibilityLabel(name)
   }
 }
 

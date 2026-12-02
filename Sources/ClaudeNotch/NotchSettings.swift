@@ -204,10 +204,41 @@ final class NotchSettings {
   private(set) var sounds: [SoundEvent: Bool]
   /// Chosen macOS sound per event (missing: the event's default).
   private(set) var soundNames: [SoundEvent: String]
-  /// Silent mode (band 🔕): only permission requests and questions drop and sound. This is the
-  /// user's own switch; a macOS Focus is read separately (`focusOn`).
-  var silentMode: Bool {
-    didSet { defaults.set(silentMode, forKey: "silentMode") }
+  /// The user's own mode: Normal, Quiet or Meeting (Quick settings, the band's 🔔, Settings;
+  /// see `AlertMode`). It replaced silent mode: an install that had silent mode on starts in
+  /// Quiet. What the app acts on is `mode`, which a Focus or a call can make stronger.
+  var alertMode: AlertMode {
+    didSet { defaults.set(alertMode.rawValue, forKey: AlertMode.defaultsKey) }
+  }
+  /// What a Focus such as Do Not Disturb means: Quiet (the default) or Meeting.
+  var dndMeans: AlertMode {
+    didSet { defaults.set(dndMeans.rawValue, forKey: AlertModes.dndMeansKey) }
+  }
+  /// Detect calls: a microphone in use gives Quiet, a camera in use gives Meeting
+  /// (`CallWatcher`). On by default.
+  var detectCalls: Bool {
+    didSet { defaults.set(detectCalls, forKey: AlertModes.detectCallsKey) }
+  }
+  /// A microphone or camera is in use, held 30 s after it stops (`CallWatcher`, never saved).
+  var micInUse = false
+  var cameraInUse = false
+  /// Held only by the 30 s after macOS said it stopped (`CallHold`): the line says it ends.
+  var micEnding = false
+  var cameraEnding = false
+  /// The mode the app acts on and why (`AlertModes.resolve`).
+  var alertState: AlertState {
+    AlertModes.resolve(
+      chosen: alertMode, focusOn: focusOn, dndMeans: dndMeans, detectCalls: detectCalls,
+      microphone: micInUse, camera: cameraInUse)
+  }
+  var mode: AlertMode { alertState.mode }
+
+  /// The user picked `mode` in a control that shows the mode in effect. Picking the one
+  /// already in effect changes nothing: during a call the highlighted Quiet is the call's, and
+  /// a click on it must not make Quiet the user's own choice for after the call.
+  func pickMode(_ picked: AlertMode) {
+    guard picked != mode else { return }
+    alertMode = picked
   }
   /// No sounds between `quietStart` and `quietEnd` (hours, wraps past midnight).
   var quietHours: Bool {
@@ -253,7 +284,7 @@ final class NotchSettings {
   /// until it is read, and while it cannot be read.
   var systemFocus: SystemFocusState = .unknown
   /// A Focus counts as on: macOS says so or the backup value does (`FocusIslands.effective`).
-  /// Only what blocks Claude shows then, as a small mark.
+  /// It makes the mode at least `dndMeans` (`alertState`).
   var focusOn: Bool { FocusIslands.effective(system: systemFocus, shortcuts: focusActive) }
   /// The notch wings show only their small mark, never the 4 s of text first (off by default:
   /// see `NotchWings`). One stored value behind both Settings switches.
@@ -385,7 +416,11 @@ final class NotchSettings {
     }
     soundNames = names
     quietHours = defaults.bool(forKey: "quietHours")
-    silentMode = defaults.bool(forKey: "silentMode")
+    alertMode = AlertMode.stored(
+      defaults.object(forKey: AlertMode.defaultsKey),
+      legacySilent: defaults.object(forKey: AlertMode.legacySilentKey))
+    dndMeans = AlertModes.dndMeans(stored: defaults.object(forKey: AlertModes.dndMeansKey))
+    detectCalls = AlertModes.detectCalls(stored: defaults.object(forKey: AlertModes.detectCallsKey))
     quietStart = defaults.object(forKey: "quietStart") as? Int ?? 23
     quietEnd = defaults.object(forKey: "quietEnd") as? Int ?? 8
     peekDuration = PeekDuration(rawValue: defaults.string(forKey: "peekDuration") ?? "")

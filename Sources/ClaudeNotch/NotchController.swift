@@ -95,7 +95,7 @@ final class NotchController {
       self?.hotKeyEvent(role, pressed: pressed)
     }
     wings.markOnly = settings.wingsMarkOnly
-    wings.setFocusActive(settings.focusOn)
+    wings.setFocusActive(settings.mode.marksOnly)
     wings.questionMode = settings.questionMode
     registerShortcuts()
     modules.onNote = { [weak self] note in self?.moduleNote(note) }
@@ -131,6 +131,7 @@ final class NotchController {
     trackPeekSettings()
     installMonitors()
     observeFocus()
+    observeCalls()
     let nc = NotificationCenter.default
     observers.append(
       nc.addObserver(
@@ -296,8 +297,11 @@ final class NotchController {
     store.removalArmDelay = SessionStore.removalArmDelay(
       doubleClickInterval: NSEvent.doubleClickInterval)
     if expandedID != nil { wings.clearAll() }
-    // A mark whose island is hidden right now (its terminal in front) stays, unseen.
-    let shown = wings.display(at: now) { [unowned self] in self.markShows($0, front: front) }
+    // A mark whose island is hidden right now (its terminal in front) stays, unseen. Meeting
+    // hides everything beside the notch, without dropping it: the marks come back after.
+    let shown =
+      settings.mode.showsWings
+      ? wings.display(at: now) { [unowned self] in self.markShows($0, front: front) } : nil
     if ui.wings != shown { ui.wings = shown }
     if ui.peek != shown?.item { ui.peek = shown?.item }
     let instant = instantWings
@@ -389,7 +393,9 @@ final class NotchController {
       if let mark = WingPlanner.openMark(
         sessionID: session.id, statusKind: session.status.kind,
         heldQuestion: store.question(for: session.id) != nil,
-        questionMode: settings.questionMode, silent: focusQuiet, since: now)
+        // Quiet keeps every mark (each blocks Claude); the narrower rule of the old silent
+        // mode (`silent`, questions only) is no longer used.
+        questionMode: settings.questionMode, silent: false, since: now)
       {
         open.append(mark)
       }
@@ -401,8 +407,8 @@ final class NotchController {
 
   /// Whether an open mark may show right now: hidden (not dropped) while its island would be,
   /// e.g. its session's terminal is in front (`TerminalIslands`). It shows again once the user
-  /// leaves that terminal, until it is handled. (Every open mark blocks Claude, so a Focus
-  /// never hides one: `FocusIslands`.)
+  /// leaves that terminal, until it is handled. (Every open mark blocks Claude, so Quiet never
+  /// hides one; Meeting hides them all in `refresh`, and they come back after it.)
   private func markShows(_ mark: WingMark, front: String?) -> Bool {
     guard let sid = mark.sessionID else { return true }
     let kind = WingPlanner.islandKind(
@@ -1501,9 +1507,6 @@ final class NotchController {
     }
   }
 
-  /// Silent mode is on (band 🔕).
-  private var focusQuiet: Bool { settings.silentMode }
-
   // MARK: - Shelf to session
 
   /// The dragged shelf item goes on the clipboard and the session's tab comes forward, so
@@ -1593,9 +1596,13 @@ final class NotchController {
       ui.questionIndex[key] = nil
     }
     guard expandedID == nil else { return }
+    // In Meeting a question is only counted as shown: its open mark comes back after the
+    // meeting, but not its 4 s text (`AlertMode.showsWings`).
     for q in store.questions where !shownQuestions.contains(q.id) {
       shownQuestions.insert(q.id)
-      wings.receive(attention: "question", sessionID: q.sessionID, at: Date())
+      if settings.mode.showsWings {
+        wings.receive(attention: "question", sessionID: q.sessionID, at: Date())
+      }
     }
   }
 
@@ -1619,11 +1626,10 @@ final class NotchController {
   // MARK: - Effects
 
   /// A module note: shown unless the panel is open (its tiles show the same), never over a
-  /// Claude item in the wings (the planner queues it), never under a Focus (the planner drops
-  /// it).
+  /// Claude item in the wings (the planner queues it), only in Normal (`AlertMode`).
   private func moduleNote(_ note: ModuleNote) {
     debugNotesFired[note.source.rawValue, default: 0] += 1
-    guard expandedID == nil, !focusQuiet else { return }
+    guard expandedID == nil, settings.mode.showsModuleNotes else { return }
     if wings.receive(module: note, at: Date()) { refresh() }
   }
 
@@ -1648,12 +1654,11 @@ final class NotchController {
       return
     }
     onAttention?(sessionID, kind)
-    // Silent mode: only what needs an answer (permission, question) interrupts.
-    if focusQuiet && kind != "permission" && kind != "question" { return }
-    // A Focus silences what does not block Claude (done, error), the same rule as the wings.
-    if FocusIslands.playsSound(kind: kind, focusActive: settings.focusOn),
-      let e = SoundEvent(attention: kind), settings.soundEnabled(e)
-    {
+    // Quiet lets only what blocks Claude through, silently; Meeting lets nothing through
+    // (`AlertMode`). Everything still waits in the panel.
+    let mode = settings.mode
+    guard mode.shows(kind: kind) else { return }
+    if mode.playsSounds, let e = SoundEvent(attention: kind), settings.soundEnabled(e) {
       settings.play(settings.soundName(e))
     }
     guard expandedID == nil, islandShows(kind, for: sessionID) else { return }
@@ -1666,15 +1671,13 @@ final class NotchController {
 
   /// Whether the island of attention `kind` for `sessionID` may be on screen while `front` (by
   /// default the current front app) is in front: hidden while the session's terminal is (see
-  /// `TerminalIslands`), and, for one that does not block Claude (done, error), while a Focus
-  /// is on (see `FocusIslands`).
+  /// `TerminalIslands`), and when the mode hides its kind (`AlertMode.shows`: in Quiet a done
+  /// or an error, in Meeting everything).
   private func islandShows(
     _ kind: String, for sessionID: String,
     front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
   ) -> Bool {
-    guard
-      FocusIslands.shows(kind: kind, focusActive: settings.focusOn)
-    else { return false }
+    guard settings.mode.shows(kind: kind) else { return false }
     let session = store.sessions[sessionID]
     return TerminalIslands.shows(
       kind: kind, hideWhileTerminalInFront: settings.hideIslandsWhileTerminalInFront,
@@ -1705,19 +1708,49 @@ final class NotchController {
     watcher.start()
   }
 
+  /// Follows Detect calls (`CallWatcher`): watching while the setting is on. Demo instances
+  /// never watch: their values come from `/debug/ui` ("calls").
+  private var callWatcher: CallWatcher?
+
+  private func observeCalls() {
+    guard !NotchSettings.isDemo else { return }
+    withObservationTracking {
+      _ = settings.detectCalls
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.observeCalls() }
+    }
+    guard settings.detectCalls else {
+      callWatcher?.stop()
+      return
+    }
+    if callWatcher == nil {
+      callWatcher = CallWatcher { [weak self] hold in
+        guard let self else { return }
+        self.log(
+          "calls microphone=\(hold.microphone) camera=\(hold.camera) "
+            + "ending=\(hold.microphoneEnding)/\(hold.cameraEnding)")
+        self.settings.micInUse = hold.microphone
+        self.settings.cameraInUse = hold.camera
+        self.settings.micEnding = hold.microphoneEnding
+        self.settings.cameraEnding = hold.cameraEnding
+      }
+    }
+    callWatcher?.start()
+  }
+
   /// Optional: a Claude Code notification rings the session's terminal bell (see
-  /// `TerminalBell`); in silent mode only one that needs an answer. Demo sessions never ring:
+  /// `TerminalBell`); in Quiet and Meeting only one that needs an answer. Demo sessions never ring:
   /// their ttys are made up or someone else's. The session's claude process must still own the
   /// tty, so a terminal reused by another program is never rung.
   private func ringBell(for sessionID: String, notificationType: String?) {
     guard settings.terminalBell, !NotchSettings.isDemo,
-      TerminalBell.ringsNow(notificationType: notificationType, silentMode: settings.silentMode),
+      TerminalBell.ringsNow(notificationType: notificationType, mode: settings.mode),
       let session = store.sessions[sessionID], let tty = session.terminal, store.isAlive(session)
     else { return }
     TerminalBell.ring(tty: tty)
   }
 
-  /// An app came to the front (or a Focus started): the Claude item in the wings goes if it is
+  /// An app came to the front (or the mode changed): the Claude item in the wings goes if it is
   /// hidden now, e.g. its session's terminal is that app (see `TerminalIslands`; a Focus ends
   /// a done / error / module item in `WingPlanner.setFocusActive`), so switching to the
   /// terminal clears what it already shows. A lingering mark is only hidden
@@ -1772,14 +1805,14 @@ final class NotchController {
     withObservationTracking {
       _ = settings.shortcutHintSeen
       _ = settings.answerQuestionsInNotch
-      _ = settings.focusOn
+      _ = settings.mode
       _ = settings.wingsMarkOnly
       _ = settings.hideIslandsWhileTerminalInFront
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }
         self.wings.markOnly = self.settings.wingsMarkOnly
-        self.wings.setFocusActive(self.settings.focusOn)
+        self.wings.setFocusActive(self.settings.mode.marksOnly)
         self.dropHiddenIsland()
         self.applyQuestionMode()
         self.refresh()
@@ -2264,6 +2297,19 @@ final class NotchController {
         "file_error": systemFocusWatcher?.lastError.map { .string($0) } ?? .null,
         "file_path": systemFocusWatcher.map { .string($0.path) } ?? .null,
       ]),
+      "mode": .object([
+        "chosen": .string(settings.alertMode.rawValue),
+        "now": .string(settings.alertState.mode.rawValue),
+        "reason": settings.alertState.reason.map { .string($0.rawValue) } ?? .null,
+        "floor": .string(settings.alertState.floor.rawValue),
+        "dnd_means": .string(settings.dndMeans.rawValue),
+        "detect_calls": .bool(settings.detectCalls),
+        "microphone": .bool(settings.micInUse), "camera": .bool(settings.cameraInUse),
+        "microphone_ending": .bool(settings.micEnding),
+        "camera_ending": .bool(settings.cameraEnding),
+        "raw_microphone": callWatcher.map { .bool($0.raw.microphone) } ?? .null,
+        "raw_camera": callWatcher.map { .bool($0.raw.camera) } ?? .null,
+      ]),
       "module_notes": .object(debugNotesFired.mapValues { .int($0) }),
       "display_mode": .string(settings.displayMode.rawValue),
       "density": .string(settings.density.rawValue), "pinned": .bool(ui.pinned),
@@ -2413,6 +2459,23 @@ final class NotchController {
       wings.markOnly = b
     }
     if json["open_settings"] == .bool(true) { openSettings() }
+    // The modes: {"alert_mode": "quiet"}, {"dnd_means": "meeting"}, {"detect_calls": false},
+    // {"focus_active": true} (the backup Focus value), and the call signals a demo instance
+    // takes instead of a watcher: {"calls": {"microphone": true, "camera": false}}.
+    if let m = json["alert_mode"]?.stringValue, let v = AlertMode(rawValue: m) {
+      settings.alertMode = v
+    }
+    if let m = json["dnd_means"]?.stringValue, let v = AlertMode(rawValue: m), v != .normal {
+      settings.dndMeans = v
+    }
+    if case .bool(let b)? = json["detect_calls"] { settings.detectCalls = b }
+    if case .bool(let b)? = json["focus_active"] { settings.focusActive = b }
+    if let calls = json["calls"], NotchSettings.isDemo {
+      if case .bool(let b)? = calls["microphone"] { settings.micInUse = b }
+      if case .bool(let b)? = calls["camera"] { settings.cameraInUse = b }
+      if case .bool(let b)? = calls["microphone_ending"] { settings.micEnding = b }
+      if case .bool(let b)? = calls["camera_ending"] { settings.cameraEnding = b }
+    }
     // Quick settings in the open panel (the panel opens first when it is closed).
     if json["quick_settings"] == .bool(true) {
       if expandedID == nil, let id = primaryID { expand(id, reason: .click) }

@@ -609,3 +609,25 @@
 "Question" = "Soru";
 "Quiet hours now: no sound until %@." = "Sessiz saatler: %@ saatine kadar ses çalmaz.";
 "A Focus is on: only permission requests and questions make a sound." = "Odak açık: yalnızca izin istekleri ve sorular ses çıkarır.";
+
+/* Normal / Quiet / Meeting and automatic switching (2026-12-02) */
+"Mode" = "Mod";
+"Normal" = "Normal";
+"Meeting" = "Toplantı";
+"Mode: %@" = "Mod: %@";
+"Detect calls" = "Aramaları algıla";
+"Do Not Disturb means" = "Rahatsız Etme açıkken";
+"What ClaudeNotch does while a macOS Focus is on: Do Not Disturb or any other Focus." = "Bir macOS Odağı açıkken ClaudeNotch’un ne yapacağı: Rahatsız Etme ya da başka herhangi bir Odak.";
+"Normal: everything shows beside the notch and plays your ticked sounds. Quiet: what Claude waits on (questions, permission requests, plan approvals) shows as a small mark without a sound; Done and Error wait in the panel. Meeting: nothing shows beside the notch and nothing plays; everything waits in the panel. Timer and calendar chimes play only in Normal; a finished timer still turns violet." = "Normal: her şey çentiğin yanında görünür ve işaretlediğiniz sesler çalar. Sessiz: Claude’un beklediği şeyler (sorular, izin istekleri, plan onayları) sessizce, küçük bir işaret olarak görünür; Bitti ve Hata panelde bekler. Toplantı: çentiğin yanında hiçbir şey görünmez, hiçbir ses çalmaz; her şey panelde bekler. Zamanlayıcı ve takvim sesleri yalnızca Normal’de çalar; biten zamanlayıcı yine mora döner.";
+"Microphone in use (any app but dictation, usually also while you are muted in the call): Quiet. Camera in use: Meeting. Dictation is not a call: Superwhisper and the voice input of Claude Code and agy never count. Back to your own choice 30 s after both are off. Nothing is recorded: ClaudeNotch only asks macOS whether they are in use, the same thing the orange and green dots in the menu bar show." = "Mikrofon kullanılıyor (dikte dışında herhangi bir uygulama; aramada sesiniz kapalıyken de çoğu zaman): Sessiz. Kamera kullanılıyor: Toplantı. Dikte arama sayılmaz: Superwhisper ile Claude Code’un ve agy’nin sesle yazması hiç sayılmaz. İkisi de kapandıktan 30 sn sonra kendi seçiminize döner. Hiçbir şey kaydedilmez: ClaudeNotch yalnızca macOS’a bunların kullanımda olup olmadığını sorar; menü çubuğundaki turuncu ve yeşil noktaların gösterdiği bilginin aynısı.";
+"Do Not Disturb is on: Meeting until it ends." = "Rahatsız Etme açık: bitene kadar Toplantı.";
+"Do Not Disturb is on: Quiet until it ends." = "Rahatsız Etme açık: bitene kadar Sessiz.";
+"The camera is in use: Meeting until it ends." = "Kamera kullanılıyor: bitene kadar Toplantı.";
+"The microphone is in use: Quiet until it ends." = "Mikrofon kullanılıyor: bitene kadar Sessiz.";
+"Everything shows beside the notch and plays your ticked sounds." = "Her şey çentiğin yanında görünür, işaretlediğiniz sesler çalar.";
+"Questions show without a sound. Done and Error wait in the panel." = "Sorular sessizce görünür. Bitti ve Hata panelde bekler.";
+"Nothing shows or plays. Everything waits in the panel." = "Hiçbir şey görünmez, ses çalmaz. Her şey panelde bekler.";
+"A Focus such as Do Not Disturb is detected automatically and turns on Quiet or Meeting (Do Not Disturb means). This switch is a backup for when a Focus is not detected." = "Rahatsız Etme gibi bir Odak kendiliğinden algılanır ve Sessiz ya da Toplantı modunu açar (Rahatsız Etme açıkken). Bu düğme, Odak algılanmadığında kullanmanız için bir yedektir.";
+"Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring." = "Claude Code’un bildirimleri (izin isteği, soru, girdi beklemesi) o oturumun terminal zilini çalar; Ghostty sekmeye bakılana kadar 🔔 gösterir. Sessiz ve Toplantı modlarında yalnızca yanıt bekleyenler çalar.";
+"The camera is off now: Meeting ends within 30 s." = "Kamera artık kapalı: Toplantı 30 sn içinde biter.";
+"The microphone is off now: Quiet ends within 30 s." = "Mikrofon artık kapalı: Sessiz 30 sn içinde biter.";

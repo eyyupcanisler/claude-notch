@@ -587,11 +587,12 @@ final class PomodoroChooserTests: XCTestCase {
 }
 
 final class TimerAlarmTests: XCTestCase {
-  func testChimeIsMutedByFocusSilentModeOrQuietHours() {
-    XCTAssertFalse(TimerAlarm.chimeMuted(focusActive: false, silentMode: false, quietHours: false))
-    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: true, silentMode: false, quietHours: false))
-    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: false, silentMode: true, quietHours: false))
-    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: false, silentMode: false, quietHours: true))
+  /// Muted in Quiet and Meeting (which a Focus or a call gives too) and in the quiet hours.
+  func testChimeIsMutedByTheModeOrQuietHours() {
+    XCTAssertFalse(TimerAlarm.chimeMuted(mode: .normal, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .normal, quietHours: true))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .quiet, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .meeting, quietHours: false))
   }
 
   /// Touches answer only when the chime was muted, and only for ten minutes; the violet look

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Quick settings inside the notch: ⚙ in the panel band turns the open panel into this page.
 /// One page, no scrolling, live: every
-/// control writes `NotchSettings` at once. Left column: Appearance, Timer; right column:
-/// Modules, Sound. Setup (Claude Code connection, calendar source, city, shortcuts, language)
+/// control writes `NotchSettings` at once. Left column: Appearance, Timer, Automatic; right
+/// column: Modules, Sound. Setup (Claude Code connection, calendar source, city, shortcuts, language)
 /// stays in the window behind "All settings…".
 struct QuickSettingsView: View {
   @Bindable var settings: NotchSettings
@@ -38,6 +38,7 @@ struct QuickSettingsView: View {
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
           appearance
           timer
+          automatic
         }
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
           moduleSection
@@ -300,9 +301,9 @@ struct QuickSettingsView: View {
     }
   }
 
-  /// Claude's sounds first (one switch for all four, a tick for each), then what mutes them,
-  /// and a grey line when quiet hours or a Focus mute them right now: everything about "why
-  /// is there no sound?" on one card, without the Settings window.
+  /// Claude's sounds first (one switch for all four, a tick for each), then the mode and a
+  /// grey line saying why it is what it is, then the quiet hours: everything about "why is
+  /// there no sound?" on one card, without the Settings window.
   private var sound: some View {
     QuickSection(title: loc("Sound")) {
       QuickSwitch(
@@ -310,12 +311,33 @@ struct QuickSettingsView: View {
         info: loc("A sound when Claude asks for permission, asks a question, finishes or hits an error. Tick only the ones you want; ticking one plays it once. Change each sound in All settings. Timer and calendar chimes are separate."),
         isOn: claudeSoundsBinding)
       SoundTicks(settings: settings)
-      QuickSwitch(
-        title: loc("Silent mode"),
-        info: loc("Only permission requests and questions show beside the notch and make a sound; the panel still shows everything. Timer and calendar chimes are muted too. The 🔔 in the panel band does the same."),
-        isOn: $settings.silentMode)
+      QuickPicker(
+        label: loc("Mode"), info: AlertModeText.info,
+        options: AlertMode.allCases.map {
+          Segment(value: $0, title: AlertModeText.title($0), enabled: $0 >= settings.alertState.floor)
+        },
+        selection: modeBinding)
+      QuickNote(text: AlertModeText.line(settings), warning: false)
       QuickSwitch(title: loc("Quiet hours"), info: quietInfo, isOn: $settings.quietHours)
-      if let muteLine { QuickNote(text: muteLine, warning: false) }
+    }
+  }
+
+  /// The picker shows the mode the app acts on; picking another writes the user's own choice
+  /// (`pickMode`; a weaker one than an automatic level is greyed: it cannot apply now).
+  private var modeBinding: Binding<AlertMode> {
+    Binding(get: { settings.mode }, set: { settings.pickMode($0) })
+  }
+
+  /// What switches the mode by itself: a Focus (Quiet or Meeting) and calls.
+  private var automatic: some View {
+    QuickSection(title: loc("Automatic")) {
+      QuickInlinePicker(
+        label: loc("Do Not Disturb means"),
+        info: loc("What ClaudeNotch does while a macOS Focus is on: Do Not Disturb or any other Focus."),
+        options: [AlertMode.quiet, .meeting].map { Segment(value: $0, title: AlertModeText.title($0)) },
+        selection: $settings.dndMeans)
+      QuickSwitch(
+        title: loc("Detect calls"), info: AlertModeText.detectInfo, isOn: $settings.detectCalls)
     }
   }
 
@@ -328,21 +350,6 @@ struct QuickSettingsView: View {
         settings.claudeSounds = on
         if on, let first = SoundEvent.allCases.first { settings.preview(first) }
       })
-  }
-
-  /// Why no sound plays right now although it is switched on (`SoundMute`).
-  private var muteLine: String? {
-    switch SoundMute.now(
-      quietNow: settings.isQuiet(), quietEnd: settings.quietEnd, focusOn: settings.focusOn)
-    {
-    case .quietHours(let end)?:
-      let until = String(format: "%02d:00", end)
-      return loc("Quiet hours now: no sound until \(until).")
-    case .focus?:
-      return loc("A Focus is on: only permission requests and questions make a sound.")
-    case nil:
-      return nil
-    }
   }
 
   /// "22:00", formatted as the window's From / To pickers show the hours.
@@ -538,10 +545,37 @@ private struct QuickPicker<Value: Hashable>: View {
   }
 }
 
+/// A setting on one line with a short segmented control on the right ("Do Not Disturb means
+/// [Quiet | Meeting]"); the name wraps before the control shrinks.
+private struct QuickInlinePicker<Value: Hashable>: View {
+  let label: String
+  let info: String
+  let options: [Segment<Value>]
+  @Binding var selection: Value
+  @Environment(\.notchTheme) private var theme
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Text(label)
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityHidden(true)
+      InfoButton(info, tint: theme.tertiary)
+      Spacer(minLength: 6)
+      PanelSegmented(label: label, options: options, selection: $selection)
+        .frame(width: 136)
+    }
+    .frame(minHeight: 28)
+  }
+}
+
 /// One option of a `PanelSegmented`.
 private struct Segment<Value: Hashable>: Identifiable {
   let value: Value
   let title: String
+  /// False: shown greyed and cannot be picked (a mode weaker than an automatic one).
+  var enabled = true
   var id: Value { value }
 }
 
@@ -561,7 +595,7 @@ private struct PanelSegmented<Value: Hashable>: View {
     }
     .accessibilityRepresentation {
       Picker(label, selection: $selection) {
-        ForEach(options) { Text($0.title).tag($0.value) }
+        ForEach(options) { Text($0.title).tag($0.value).disabled(!$0.enabled) }
       }
       .pickerStyle(.segmented)
     }
@@ -572,7 +606,9 @@ private struct PanelSegmented<Value: Hashable>: View {
   private var segments: some View {
     EqualWidthHStack(spacing: 2) {
       ForEach(options) { option in
-        SegmentButton(title: option.title, selected: option.value == selection) {
+        SegmentButton(
+          title: option.title, selected: option.value == selection, enabled: option.enabled
+        ) {
           selection = option.value
         }
       }
@@ -585,7 +621,7 @@ private struct PanelSegmented<Value: Hashable>: View {
   private var menu: some View {
     Menu {
       Picker(label, selection: $selection) {
-        ForEach(options) { Text($0.title).tag($0.value) }
+        ForEach(options) { Text($0.title).tag($0.value).disabled(!$0.enabled) }
       }
       .pickerStyle(.inline)
       .labelsHidden()
@@ -616,6 +652,7 @@ private struct PanelSegmented<Value: Hashable>: View {
 private struct SegmentButton: View {
   let title: String
   let selected: Bool
+  var enabled = true
   let action: () -> Void
   @State private var hover = false
   @Environment(\.notchTheme) private var theme
@@ -625,16 +662,19 @@ private struct SegmentButton: View {
       Text(title)
         .font(.system(size: 11, weight: selected ? .semibold : .medium))
         .monospacedDigit()
-        .foregroundStyle(selected ? theme.primaryText : (hover ? theme.ink : theme.secondary))
+        .foregroundStyle(
+          selected ? theme.primaryText
+            : !enabled ? theme.tertiary.opacity(0.6) : (hover ? theme.ink : theme.secondary))
         .lineLimit(1)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 24)
         .background(
           RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(selected ? theme.primaryFill : (hover ? theme.faint : .clear)))
+            .fill(selected ? theme.primaryFill : (hover && enabled ? theme.faint : .clear)))
         .contentShape(Rectangle())
     }
     .buttonStyle(PressScale())
+    .disabled(!enabled)
     .onHover { hover = $0 }
   }
 }

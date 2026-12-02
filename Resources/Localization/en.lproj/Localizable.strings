@@ -609,3 +609,25 @@
 "Question" = "Question";
 "Quiet hours now: no sound until %@." = "Quiet hours now: no sound until %@.";
 "A Focus is on: only permission requests and questions make a sound." = "A Focus is on: only permission requests and questions make a sound.";
+
+/* Normal / Quiet / Meeting and automatic switching (2026-12-02) */
+"Mode" = "Mode";
+"Normal" = "Normal";
+"Meeting" = "Meeting";
+"Mode: %@" = "Mode: %@";
+"Detect calls" = "Detect calls";
+"Do Not Disturb means" = "Do Not Disturb means";
+"What ClaudeNotch does while a macOS Focus is on: Do Not Disturb or any other Focus." = "What ClaudeNotch does while a macOS Focus is on: Do Not Disturb or any other Focus.";
+"Normal: everything shows beside the notch and plays your ticked sounds. Quiet: what Claude waits on (questions, permission requests, plan approvals) shows as a small mark without a sound; Done and Error wait in the panel. Meeting: nothing shows beside the notch and nothing plays; everything waits in the panel. Timer and calendar chimes play only in Normal; a finished timer still turns violet." = "Normal: everything shows beside the notch and plays your ticked sounds. Quiet: what Claude waits on (questions, permission requests, plan approvals) shows as a small mark without a sound; Done and Error wait in the panel. Meeting: nothing shows beside the notch and nothing plays; everything waits in the panel. Timer and calendar chimes play only in Normal; a finished timer still turns violet.";
+"Microphone in use (any app but dictation, usually also while you are muted in the call): Quiet. Camera in use: Meeting. Dictation is not a call: Superwhisper and the voice input of Claude Code and agy never count. Back to your own choice 30 s after both are off. Nothing is recorded: ClaudeNotch only asks macOS whether they are in use, the same thing the orange and green dots in the menu bar show." = "Microphone in use (any app but dictation, usually also while you are muted in the call): Quiet. Camera in use: Meeting. Dictation is not a call: Superwhisper and the voice input of Claude Code and agy never count. Back to your own choice 30 s after both are off. Nothing is recorded: ClaudeNotch only asks macOS whether they are in use, the same thing the orange and green dots in the menu bar show.";
+"Do Not Disturb is on: Meeting until it ends." = "Do Not Disturb is on: Meeting until it ends.";
+"Do Not Disturb is on: Quiet until it ends." = "Do Not Disturb is on: Quiet until it ends.";
+"The camera is in use: Meeting until it ends." = "The camera is in use: Meeting until it ends.";
+"The microphone is in use: Quiet until it ends." = "The microphone is in use: Quiet until it ends.";
+"Everything shows beside the notch and plays your ticked sounds." = "Everything shows beside the notch and plays your ticked sounds.";
+"Questions show without a sound. Done and Error wait in the panel." = "Questions show without a sound. Done and Error wait in the panel.";
+"Nothing shows or plays. Everything waits in the panel." = "Nothing shows or plays. Everything waits in the panel.";
+"A Focus such as Do Not Disturb is detected automatically and turns on Quiet or Meeting (Do Not Disturb means). This switch is a backup for when a Focus is not detected." = "A Focus such as Do Not Disturb is detected automatically and turns on Quiet or Meeting (Do Not Disturb means). This switch is a backup for when a Focus is not detected.";
+"Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring." = "Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring.";
+"The camera is off now: Meeting ends within 30 s." = "The camera is off now: Meeting ends within 30 s.";
+"The microphone is off now: Quiet ends within 30 s." = "The microphone is off now: Quiet ends within 30 s.";

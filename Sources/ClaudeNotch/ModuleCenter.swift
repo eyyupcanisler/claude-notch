@@ -258,12 +258,8 @@ final class ModuleCenter {
           title: item.title,
           subtitle: sub.joined(separator: " · "), digits: until.digits, unit: until.unit,
           link: item.joinURL, validUntil: item.start))
-      // A Focus drops the note (`WingPlanner`), and its chime with it.
-      if FocusIslands.playsModuleSound(
-        focusActive: settings.focusOn, silentMode: settings.silentMode)
-      {
-        settings.play("Tink")
-      }
+      // Quiet and Meeting drop the note (`NotchController.moduleNote`), and its chime with it.
+      if settings.mode.playsSounds { settings.play("Tink") }
     }
     nextEvent = CalendarReminder.next(events, now: now)
     scheduleCalendarWake(now)
@@ -525,8 +521,7 @@ final class ModuleCenter {
       try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
       guard !Task.isCancelled, let self, self.timer.settle(at: Date()) else { return }
       let muted = TimerAlarm.chimeMuted(
-        focusActive: self.settings.focusOn, silentMode: self.settings.silentMode,
-        quietHours: self.settings.isQuiet())
+        mode: self.settings.mode, quietHours: self.settings.isQuiet())
       if !muted { self.settings.play("Glass") }
       self.raiseTimerAlarm(muted: muted)
       let id = "timer:\(Int(end.timeIntervalSince1970))"
