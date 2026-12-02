@@ -101,7 +101,7 @@ selected).
 | ⌃⌥Y / ⌃⌥N | Allow / deny the request on screen (questions: send / answer in terminal) |
 | ⌃⌥1 … ⌃⌥4 | Pick an option of the question on screen |
 | ⌃⌥J | Jump to the chat that needs you |
-| ⌃⌥P | Start / pause the focus timer |
+| ⌃⌥P | Choose a Pomodoro (1 Classic, 2 Deep, 3 Ultradian, ⏎ your Settings one); while one runs: pause / resume |
 | ⌃⌥V | Copy the newest shelf item back |
 
 Change them in Settings → Shortcuts (there is a Caps Lock "Hyper key" preset too).

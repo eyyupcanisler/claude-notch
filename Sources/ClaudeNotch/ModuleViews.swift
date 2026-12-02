@@ -54,9 +54,11 @@ struct TimerStartMenu: View {
       }
       Divider()
       Button("Custom duration…") { modules.beginTimerDraft() }
-      Divider()
-      Button("Pomodoro (\(settings.pomoFocus) min focus · \(settings.pomoShort) min break)") {
-        modules.startPomodoro()
+      // The same layouts as the ⌃⌥P chooser, the Settings one marked.
+      Section("Pomodoro") {
+        ForEach(PomodoroChooser.rows(default: settings.pomoLayout)) { row in
+          Button(Self.title(row)) { modules.startPomodoro(row.layout) }
+        }
       }
     } label: {
       Image(systemName: "timer")
@@ -72,6 +74,12 @@ struct TimerStartMenu: View {
     .onHover { hover = $0 }
     .help("Set a timer")
     .accessibilityLabel("Set a timer")
+  }
+
+  /// "Ultradian · 90 / 20 · default".
+  static func title(_ row: PomodoroChooser.Row) -> String {
+    let base = "\(row.name.title) · \(row.layout.focus) / \(row.layout.short)"
+    return row.isDefault ? base + " · " + loc("default") : base
   }
 }
 

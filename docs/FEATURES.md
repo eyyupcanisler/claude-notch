@@ -140,7 +140,12 @@ long one: what each part does, the settings behind it, and how it works inside.
   starts, a break or the timer ends) they light up three times in the timer's colour, also
   during a Focus / Do Not Disturb, when no sound plays and no note shows. Between Pomodoro
   phases they stay out with a ▶ and the next block's length until you start it; Settings → *Modules → Timer and Pomodoro → Show a running timer → Under the notch
-  (large)* makes the notch grow down with the time instead), calendar reminders with a **Join** button (macOS Calendar or Google Calendar directly),
+  (large)* makes the notch grow down with the time instead). **⌃⌥P with no timer going opens a
+  small chooser under the notch:** press 1 (Classic 25 / 5), 2 (Deep 50 / 10) or 3 (Ultradian
+  90 / 20), or ⏎ for the layout set in Settings (the white row; a custom one gets its own row);
+  esc, a click elsewhere or ⌃⌥P again closes it without starting anything. A number is for
+  that cycle only: Settings keeps your layout. The ⏲ menu in the panel lists the same layouts.
+  Calendar reminders with a **Join** button (macOS Calendar or Google Calendar directly),
   Spotify cover and controls, a clipboard shelf with pinning (one folded line in the panel:
   click it to see the copied items), weather, plan usage, battery,
   quiet hours and a silent mode.
@@ -172,7 +177,7 @@ Claude Code ── hook ──▶ hooks/claude-notch-hook.sh ── curl ──�
 | ⌃⌥Y / ⌃⌥N | Allow / deny the request on screen (questions: send / answer in terminal) |
 | ⌃⌥1 … ⌃⌥4 | Pick an option of the question on screen (only while one is shown) |
 | ⌃⌥J | Jump to the terminal tab of the session that needs you |
-| ⌃⌥P | Start / pause a Pomodoro |
+| ⌃⌥P | No timer going: the Pomodoro chooser. Running / paused: pause / resume. Between phases: the next one |
 | ⌃⌥V | Copy the newest shelf item back to the clipboard |
 
 All of them except ⌃⌥1 … ⌃⌥4 can be changed in Settings → *Kısayollar* (Shortcuts); the option

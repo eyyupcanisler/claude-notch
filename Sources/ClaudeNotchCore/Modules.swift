@@ -761,6 +761,125 @@ public struct Pomodoro: Sendable, Equatable {
   }
 }
 
+/// A Pomodoro layout: focus, short break and long break minutes, and the focus blocks before
+/// the long break.
+public struct PomodoroLayout: Sendable, Equatable, Hashable {
+  public var focus: Int
+  public var short: Int
+  public var long: Int
+  public var rounds: Int
+
+  public init(focus: Int, short: Int, long: Int, rounds: Int) {
+    self.focus = focus
+    self.short = short
+    self.long = long
+    self.rounds = rounds
+  }
+
+  public static let classic = PomodoroLayout(focus: 25, short: 5, long: 15, rounds: 4)
+  public static let deep = PomodoroLayout(focus: 50, short: 10, long: 30, rounds: 3)
+  public static let ultradian = PomodoroLayout(focus: 90, short: 20, long: 30, rounds: 3)
+
+  /// A fresh cycle of this layout, at its first focus block.
+  public var pomodoro: Pomodoro {
+    Pomodoro(focus: focus, short: short, long: long, rounds: rounds)
+  }
+}
+
+/// The Pomodoro shortcut (⌃⌥P) with no timer going opens a chooser under the notch: 1, 2, 3
+/// start the built-in layouts, ⏎ the one set in Settings, esc closes it. A number is a one-time
+/// pick; it never changes the Settings layout.
+public enum PomodoroChooser {
+  public enum Name: String, Sendable, Equatable {
+    case classic
+    case deep
+    case ultradian
+    /// The Settings layout when it is none of the built-ins (⏎ only, no number).
+    case yours
+  }
+
+  public struct Row: Sendable, Equatable, Identifiable {
+    public var name: Name
+    /// Its number key (1…3); nil for the user's own layout.
+    public var key: Int?
+    public var layout: PomodoroLayout
+    /// ⏎ starts it: it is the Settings layout.
+    public var isDefault: Bool
+
+    public var id: String { name.rawValue }
+  }
+
+  /// The built-in layouts in key order (1, 2, 3).
+  public static let builtIns: [(name: Name, layout: PomodoroLayout)] = [
+    (.classic, .classic), (.deep, .deep), (.ultradian, .ultradian)
+  ]
+
+  /// The chooser's rows: the three built-ins, the one equal to `defaultLayout` marked as the
+  /// default; a Settings layout that is none of them adds a 4th row of its own.
+  public static func rows(default defaultLayout: PomodoroLayout) -> [Row] {
+    var rows = builtIns.enumerated().map { i, b in
+      Row(name: b.name, key: i + 1, layout: b.layout, isDefault: b.layout == defaultLayout)
+    }
+    if !rows.contains(where: \.isDefault) {
+      rows.append(Row(name: .yours, key: nil, layout: defaultLayout, isDefault: true))
+    }
+    return rows
+  }
+
+  /// A key the chooser answers.
+  public enum Key: Sendable, Equatable {
+    /// 1…3 (the number row or the keypad).
+    case pick(Int)
+    /// Return / Enter: the default.
+    case confirm
+    case cancel
+  }
+
+  /// The chooser key for a key code (physical keys, so it holds on every layout), or nil.
+  public static func key(code: UInt16) -> Key? {
+    switch code {
+    case 18, 83: return .pick(1)  // 1, keypad 1
+    case 19, 84: return .pick(2)
+    case 20, 85: return .pick(3)
+    case 36, 76: return .confirm  // return, enter
+    case 53: return .cancel  // escape
+    default: return nil
+    }
+  }
+
+  /// The layout `key` starts (nil: it starts nothing).
+  public static func layout(for key: Key, default defaultLayout: PomodoroLayout)
+    -> PomodoroLayout?
+  {
+    switch key {
+    case .pick(let n): return builtIns.indices.contains(n - 1) ? builtIns[n - 1].layout : nil
+    case .confirm: return defaultLayout
+    case .cancel: return nil
+    }
+  }
+
+  /// What the Pomodoro shortcut does.
+  public enum ShortcutAction: Sendable, Equatable {
+    case openChooser
+    /// Pause / resume the running or paused timer.
+    case toggle
+    /// A Pomodoro waits between phases: start its next one.
+    case nextPhase
+  }
+
+  /// Only with no timer going does the shortcut open the chooser; otherwise it does what it
+  /// always did: pause / resume, or the waiting Pomodoro's next phase.
+  public static func shortcutAction(timer: FocusTimer.State, pomodoroActive: Bool)
+    -> ShortcutAction
+  {
+    switch timer {
+    case .idle: return .openChooser
+    case .finished: return pomodoroActive ? .nextPhase : .openChooser
+    case .running, .paused: return .toggle
+    }
+  }
+}
+
 // MARK: - Context window (from the statusLine payload)
 
 /// How much of a session's context window is left, from one statusLine payload

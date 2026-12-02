@@ -211,7 +211,11 @@ final class NotchController {
       s.close()
       surfaces.removeValue(forKey: id)
     }
-    if let e = expandedID, surfaces[e] == nil { expandedID = nil }
+    if let e = expandedID, surfaces[e] == nil {
+      expandedID = nil
+      // The chooser went with its screen: nothing may keep acting as if it were open.
+      ui.pomoChooser = false
+    }
     let a = active?.displayID
     activeID = a.flatMap { surfaces[$0] != nil ? $0 : nil } ?? primaryID
     installRightClick()
@@ -289,8 +293,9 @@ final class NotchController {
     }
     syncSlotOrder()
     let live = hasSessions
-    var changes: [(SurfaceState, NotchMode, Bool)] = []
+    var changes: [(SurfaceState, NotchMode, Bool, Bool)] = []
     for (id, s) in surfaces {
+      let chooser = id == expandedID && ui.pomoChooser
       let mode: NotchMode
       if id == expandedID {
         mode = .expanded
@@ -315,21 +320,22 @@ final class NotchController {
           withAnimation(Motion.reduce ? Motion.crossfade : spring) { s.state.wingSide = side }
         }
       }
-      if s.state.mode != mode || s.state.visible != visible {
+      if s.state.mode != mode || s.state.visible != visible || s.state.chooser != chooser {
         if mode == .peek && s.state.mode != .peek { s.pointerAtAppear = NSEvent.mouseLocation }
         // Each time it opens, the panel goes to the front of its window level: another app's
         // window at the same level (Superwhisper's sits right under the notch) ordered front
         // since launch would otherwise cover it and take its clicks.
         if mode != .collapsed && s.state.mode != mode { s.panel.orderFrontRegardless() }
-        changes.append((s.state, mode, visible))
+        changes.append((s.state, mode, visible, chooser))
         log("mode \(id) \(s.state.mode.rawValue)->\(mode.rawValue) wings=\(ui.wings?.style.rawValue ?? "-")")
       }
     }
     // One spring per transition drives the shape, the material and the line together.
-    for (state, mode, visible) in changes {
+    for (state, mode, visible, chooser) in changes {
       withAnimation(instant && mode == .peek ? nil : Motion.shape(from: state.mode, to: mode)) {
         state.mode = mode
         state.visible = visible
+        state.chooser = chooser
       }
     }
     schedulePeekExpiry()
@@ -448,6 +454,8 @@ final class NotchController {
   }
 
   func expand(_ id: CGDirectDisplayID, reason: ExpandReason) {
+    // The chooser holds the keyboard on its own screen: a hover elsewhere does not move it.
+    if ui.pomoChooser, let e = expandedID, e != id { return }
     for s in surfaces.values where s.state.primed { s.state.primed = false }
     guard surfaces[id] != nil else { return }
     collapseTask?.cancel()
@@ -512,6 +520,7 @@ final class NotchController {
     let wasKey = ui.keyMode
     expandedID = nil
     ui.keyMode = false
+    ui.pomoChooser = false
     ui.shortcutOpen = false
     shortcutOpenTask?.cancel()
     shortcutOpenTask = nil
@@ -761,6 +770,9 @@ final class NotchController {
       guard latches[role, default: GlobalKeyLatch()].released() else { return }
     }
     log("hotkey \(role) \(pressed ? "down" : "up")")
+    // Under the chooser no card or question is on screen: the decision keys do nothing (not
+    // even a hidden reveal or selection change).
+    if ui.pomoChooser, role == .allow || role == .deny { return }
     // A question on screen and no permission request: Y sends / goes on, N hands it to the
     // terminal, 1…4 pick. A permission request on screen always keeps Y / N.
     if let q = shownQuestion(), shownRequest(at: Date()) == nil {
@@ -798,16 +810,29 @@ final class NotchController {
     Task { @MainActor in _ = await focus(sessionID: sid) }
   }
 
-  /// ⌃⌥P: no timer → a Pomodoro starts; running / paused → pause / resume; a finished
-  /// Pomodoro phase → the next one. A note says so only when no screen shows the timer.
+  /// ⌃⌥P: no timer going → the Pomodoro chooser opens (a second ⌃⌥P closes it); running /
+  /// paused → pause / resume; a finished Pomodoro phase → the next one. A note says so only
+  /// when no screen shows the timer.
   private func timerHotKey() {
     guard settings.timerEnabled else { return }
-    switch modules.timer.state {
-    case .idle: modules.startPomodoro()
-    case .finished:
-      if modules.pomodoro != nil { modules.startNextPhase() } else { modules.startPomodoro() }
-    case .running, .paused: modules.toggleTimer()
+    if ui.pomoChooser {
+      collapse()
+      return
     }
+    switch PomodoroChooser.shortcutAction(
+      timer: modules.timer.state, pomodoroActive: modules.pomodoro != nil)
+    {
+    case .openChooser:
+      openPomodoroChooser(makeKey: !debugKeyless)
+      return
+    case .nextPhase: modules.startNextPhase()
+    case .toggle: modules.toggleTimer()
+    }
+    timerKeyNote()
+  }
+
+  /// After the Pomodoro shortcut or a chooser pick changed the timer.
+  private func timerKeyNote() {
     // The timer's ear (or the notch's timer extension) already shows the change: the icon
     // turns to a pause sign and the time dims. A note would slide the wings out over it, so it
     // comes only when no screen shows the timer.
@@ -831,6 +856,56 @@ final class NotchController {
         validUntil: Date().addingTimeInterval(5)))
   }
 
+  /// The Pomodoro chooser: a small card under the notch that holds the keyboard, like the panel
+  /// ⌃⌥Space opens (an open panel closes first; the chooser takes its place). 1, 2, 3, ⏎, esc
+  /// or a click; the app in front gets the keyboard back when it closes.
+  private func openPomodoroChooser(makeKey: Bool = true) {
+    // The card opens at its rows' height (a custom default adds a 4th row).
+    let rows = PomodoroChooser.rows(default: settings.pomoLayout).count
+    for s in surfaces.values { s.state.chooserHeight = PomodoroChooserView.height(rows: rows) }
+    // The panel already holds the keyboard (⌃⌥Space): it turns into the chooser in place, so
+    // the keyboard is not handed back and taken again, and the app to return to is kept.
+    if expandedID != nil, ui.keyMode {
+      ui.pomoChooser = true
+      keyGate.reset()
+      refresh()
+      return
+    }
+    if expandedID != nil { collapse() }
+    guard let id = activeID ?? primaryID, let s = surfaces[id] else { return }
+    let front = NSWorkspace.shared.frontmostApplication
+    if makeKey, front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+      previousApp = front
+    }
+    ui.pomoChooser = true
+    ui.keyMode = true
+    keyGate.reset()
+    expand(id, reason: .hotkey)
+    guard makeKey else { return }
+    s.panel.onResignKey = { [weak self] in self?.panelResignedKey() }
+    s.panel.makeKeyAndOrderFront(nil)
+  }
+
+  /// A chooser pick (key or click): that layout starts for this cycle only, the chooser closes.
+  private func pickPomodoro(_ layout: PomodoroLayout) {
+    guard ui.pomoChooser else { return }
+    log("pomodoro pick \(layout.focus)/\(layout.short)")
+    modules.startPomodoro(layout)
+    collapse()
+    timerKeyNote()
+  }
+
+  /// A key-down while the chooser holds the keyboard. Every key is taken (no beep, nothing
+  /// reaches the panel behind it); only 1, 2, 3, ⏎ and esc act.
+  private func chooserKey(_ keyCode: UInt16) {
+    guard let key = PomodoroChooser.key(code: keyCode) else { return }
+    if let layout = PomodoroChooser.layout(for: key, default: settings.pomoLayout) {
+      pickPomodoro(layout)
+    } else if key == .cancel {
+      collapse()
+    }
+  }
+
   /// ⌃⌥V: the newest shelf item back on the clipboard (then ⌘V / ⌃V where you are).
   private func shelfHotKey() {
     guard settings.shelfEnabled, let item = modules.shelf.shelf.items.first else { return }
@@ -851,6 +926,8 @@ final class NotchController {
   /// the wings show (their 4 s phase). nil when none is on screen (only a mark shows, the
   /// wings went back, the slot is empty).
   private func shownRequest(at now: Date = Date()) -> ShownRequest? {
+    // The chooser covers the panel: no card is on screen for ⌃⌥Y / ⌃⌥N to act on.
+    if ui.pomoChooser && expandedID != nil { return nil }
     if let e = expandedID, surfaces[e]?.state.mode == .expanded {
       guard let card = RowKind.slotCard(store: store, ui: ui) else { return nil }
       let opened = ui.openedCards.contains(card.id)
@@ -1111,6 +1188,11 @@ final class NotchController {
     ui.keyMode = false
     // The user went elsewhere: never re-activate the app from the hotkey press later.
     previousApp = nil
+    // The chooser closes with the keyboard gone (a click elsewhere), starting nothing.
+    if ui.pomoChooser {
+      collapse()
+      return
+    }
     updatePointer()
   }
 
@@ -1158,6 +1240,10 @@ final class NotchController {
 
   @discardableResult
   private func perform(keyCode: UInt16, command: Bool, shift: Bool) -> Bool {
+    if ui.pomoChooser {
+      if !command { chooserKey(keyCode) }
+      return true
+    }
     switch keyCode {
     case 36, 76:  // return / enter
       if command && shift {
@@ -1227,7 +1313,9 @@ final class NotchController {
   // MARK: - Decisions (the single path for clicks, holds, keys and global shortcuts)
 
   func decide(_ id: String, _ decision: PermissionDecision, source: DecisionSource) {
-    guard let card = store.card(id: id) else { return }
+    // The chooser covers the cards: nothing hidden behind it is decided (e.g. a hold-to-allow
+    // that started on the panel before ⌃⌥P turned it into the chooser).
+    guard !ui.pomoChooser, let card = store.card(id: id) else { return }
     let now = Date()
     guard store.isArmed(card), now >= ui.pagerArmedAt else { return }
     if source == .key {
@@ -1403,13 +1491,16 @@ final class NotchController {
   /// already went by; its mark then lingers until it is answered (Focus off).
   private var shownQuestions: Set<String> = []
 
+  /// A debug route presses a global key: whatever it opens must not take the keyboard.
+  private var debugKeyless = false
+
   /// ⌃⌥1…4 are registered only while a question's options are on screen (the open panel).
   private var optionKeysOn = false
 
   /// The held question whose options the user sees right now: the oldest, while the panel is
   /// open. The wings show no options (a click on them opens the panel).
   private func shownQuestion() -> PendingQuestion? {
-    expandedID != nil ? store.questions.first : nil
+    expandedID != nil && !ui.pomoChooser ? store.questions.first : nil
   }
 
   private func syncOptionKeys() {
@@ -1792,10 +1883,17 @@ final class NotchController {
           s.state.bodyHeight[mode] = h
         }
       },
+      chooserHeight: { [weak self] id, h in
+        guard let s = self?.surfaces[id], abs(s.state.chooserHeight - h) > 0.5 else { return }
+        withAnimation(Motion.reduce ? Motion.crossfade : Motion.resize) {
+          s.state.chooserHeight = h
+        }
+      },
       ghosttyConsent: { [weak self] in self?.ghosttyConsent(dryRun: false) },
       answerQuestion: { [weak self] id, answers in self?.answerQuestion(id, answers) },
       releaseQuestion: { [weak self] id in self?.releaseQuestion(id) },
       pickOption: { [weak self] id, i in self?.pickOption(id, i) },
+      pickPomodoro: { [weak self] layout in self?.pickPomodoro(layout) },
       questionNext: { [weak self] id in self?.questionNext(id) },
       questionBack: { [weak self] id in
         guard let self, let i = self.ui.questionIndex[id], i > 0 else { return }
@@ -2084,6 +2182,19 @@ final class NotchController {
       "display_mode": .string(settings.displayMode.rawValue),
       "density": .string(settings.density.rawValue), "pinned": .bool(ui.pinned),
       "key_mode": .bool(ui.keyMode),
+      "pomodoro_chooser": .bool(ui.pomoChooser),
+      "timer": .string({
+        switch modules.timer.state {
+        case .idle: return "idle"
+        case .running: return "running"
+        case .paused: return "paused"
+        case .finished: return "finished"
+        }
+      }()),
+      // The running Pomodoro's layout ("25/5/15x4"), nil with none.
+      "pomodoro": modules.pomodoro.map {
+        .string("\($0.focusMinutes)/\($0.shortMinutes)/\($0.longMinutes)x\($0.roundsBeforeLong)")
+      } ?? .null,
       "selected_card": ui.selectedCardID.map { .string($0) } ?? .null,
       "slot_card": RowKind.slotCard(store: store, ui: ui).map { .string($0.id) } ?? .null,
       "more_card": ui.moreCardID.map { .string($0) } ?? .null,
@@ -2166,10 +2277,14 @@ final class NotchController {
         let role: HotKeyRole? = HotKeyRole.allCases.first { "\($0)" == g }
         let phase = json["phase"]?.stringValue ?? "press"
         if let role {
+          debugKeyless = true
+          defer { debugKeyless = false }
           if phase != "up" { hotKeyEvent(role, pressed: true) }
           if phase != "down" { hotKeyEvent(role, pressed: false) }
         }
       }
+      // The Pomodoro chooser, without making it key (tests must not take the user's keyboard).
+      if json["pomodoro_chooser"] == .bool(true) { openPomodoroChooser(makeKey: false) }
       // Keyboard mode without making the panel key (tests must not take the user's keyboard).
       if json["key_mode"] == .bool(true), let id = activeID ?? primaryID {
         ui.keyMode = true
@@ -2182,7 +2297,9 @@ final class NotchController {
           "cmd_return": (36, true, false), "cmd_shift_return": (36, true, true),
           "cmd_delete": (51, true, false), "left": (123, false, false),
           "right": (124, false, false), "down": (125, false, false), "up": (126, false, false),
-          "esc": (53, false, false), "return": (36, false, false), "space": (49, false, false)
+          "esc": (53, false, false), "return": (36, false, false), "space": (49, false, false),
+          "1": (18, false, false), "2": (19, false, false), "3": (20, false, false),
+          "4": (21, false, false)
         ]
         // phase: "down", "up" or (default) a full press; repeat: an auto-repeat key-down.
         let phase = json["phase"]?.stringValue ?? "press"
@@ -2282,6 +2399,7 @@ final class NotchController {
     if json["timer_toggle"] != nil { modules.toggleTimer() }
     if json["pomodoro_start"] != nil { modules.startPomodoro() }
     if json["timer_end_soon"] != nil { modules.debugEndSoon() }
+    if json["timer_reset"] != nil { modules.resetTimer() }
     // {"menu_reach": 300 | null}: the front app's menu width the ears beside the notch plan
     // around (the test copy has no Accessibility access to read it).
     if let r = json["menu_reach"] {

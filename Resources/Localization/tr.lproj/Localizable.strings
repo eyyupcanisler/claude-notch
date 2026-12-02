@@ -255,7 +255,6 @@
 "Pin (does not count toward the shelf’s limit of 6)" = "Sabitle (rafın 6’lık sınırına sayılmaz)";
 "Pinned items stay" = "Sabitlenenler kalır";
 "Play" = "Oynat";
-"Pomodoro (%lld min focus · %lld min break)" = "Pomodoro (%lld dk odak · %lld dk mola)";
 "Pomodoro layout" = "Pomodoro düzeni";
 "POMODORO · BREAK" = "POMODORO · MOLA";
 "POMODORO · FOCUS %lld/%lld" = "POMODORO · ODAK %lld/%lld";
@@ -318,7 +317,6 @@
 "Source" = "Kaynak";
 "Spotify: album art beside the notch while playing" = "Spotify: çalarken çentiğin yanında kapak";
 "Start" = "Başlat";
-"Start / pause Pomodoro" = "Pomodoro başlat / duraklat";
 "Start a Claude Code session and it shows up here." = "Bir Claude Code oturumu başlattığınızda burada görünür.";
 "Startup" = "Başlangıç";
 "Status colors" = "Durum renkleri";
@@ -485,3 +483,14 @@
 "%@: 5-hour %lld%%" = "%@: 5 saatlik %%%lld";
 "%@: week %lld%%" = "%@: hafta %%%lld";
 "Read %@" = "Okunma: %@";
+"Choose / pause Pomodoro" = "Pomodoro seç / duraklat";
+"Pomodoro" = "Pomodoro";
+"Deep" = "Derin";
+"Ultradian" = "Ultradiyen";
+"Your layout" = "Düzenin";
+"default" = "varsayılan";
+"Return" = "Return tuşu";
+"Key %lld" = "%lld tuşu";
+"START A POMODORO" = "POMODORO BAŞLAT";
+"esc to close" = "kapatmak için esc";
+"%lld / %lld · long %lld after %lld" = "%1$lld / %2$lld · %4$lld turdan sonra uzun %3$lld";

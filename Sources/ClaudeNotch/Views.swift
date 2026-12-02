@@ -53,6 +53,8 @@ struct NotchActions {
   /// Selects the oldest card (the "N permissions" chip).
   var showCards: @MainActor () -> Void = {}
   var bodyHeight: @MainActor (CGDirectDisplayID, NotchMode, CGFloat) -> Void = { _, _, _ in }
+  /// The Pomodoro chooser's measured card height (kept apart from the panel's).
+  var chooserHeight: @MainActor (CGDirectDisplayID, CGFloat) -> Void = { _, _ in }
   /// Ghostty Automation: ask (macOS prompt) or open System Settings when denied.
   var ghosttyConsent: @MainActor () -> Void = {}
   /// A held question answered in the notch (question id, labels by question text).
@@ -61,6 +63,8 @@ struct NotchActions {
   var releaseQuestion: @MainActor (String) -> Void = { _ in }
   /// Picks / un-picks option `index` of the question on screen (same path as ⌃⌥1…4).
   var pickOption: @MainActor (String, Int) -> Void = { _, _ in }
+  /// A row of the Pomodoro chooser (⌃⌥P): starts that layout and closes the chooser.
+  var pickPomodoro: @MainActor (PomodoroLayout) -> Void = { _ in }
   /// "Next" / "Send" (same as ⌃⌥Y), and "Back".
   var questionNext: @MainActor (String) -> Void = { _ in }
   var questionBack: @MainActor (String) -> Void = { _ in }
@@ -203,7 +207,8 @@ struct NotchRootView: View {
 
   var body: some View {
     let island = NotchMetrics.island(
-      mode, geometry: g, body: surface.bodyHeight, wingSide: surface.wingSide)
+      mode, geometry: g, body: surface.bodyHeight, wingSide: surface.wingSide,
+      chooserBody: surface.chooser ? surface.chooserHeight : nil)
     let shape = IslandShape(island, band: g.bandHeight)
     let segments = store.statusLine
     // A hidden synthetic pill draws nothing; the hardware notch is black anyway (the collapsed
@@ -347,7 +352,7 @@ struct NotchRootView: View {
         text: g.bandHeight > 0 ? wings.item.flatMap { WingText.make($0, store: store) } : nil,
         store: store, ui: ui, actions: actions, geometry: g, side: surface.wingSide,
         height: island.height)
-    } else if mode == .expanded {
+    } else if mode == .expanded && !surface.chooser {
       ExpandedToolbar(
         store: store, ui: ui, settings: settings, modules: modules, actions: actions,
         notchWidth: g.notchWidth,
@@ -364,6 +369,10 @@ struct NotchRootView: View {
     case .collapsed, .peek:
       // The wings live in the band row: nothing is drawn below the band.
       Color.clear.frame(height: 0)
+    case .expanded where surface.chooser:
+      PomodoroChooserView(settings: settings, actions: actions)
+        .measuredHeight { actions.chooserHeight(g.displayID, $0) }
+        .transition(.opacity.animation(Motion.contentOut))
     case .expanded:
       ExpandedBody(
         store: store, ui: ui, settings: settings, modules: modules, actions: actions,

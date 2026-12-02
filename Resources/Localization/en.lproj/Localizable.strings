@@ -255,7 +255,6 @@
 "Pin (does not count toward the shelf’s limit of 6)" = "Pin (does not count toward the shelf’s limit of 6)";
 "Pinned items stay" = "Pinned items stay";
 "Play" = "Play";
-"Pomodoro (%lld min focus · %lld min break)" = "Pomodoro (%lld min focus · %lld min break)";
 "Pomodoro layout" = "Pomodoro layout";
 "POMODORO · BREAK" = "POMODORO · BREAK";
 "POMODORO · FOCUS %lld/%lld" = "POMODORO · FOCUS %lld/%lld";
@@ -318,7 +317,6 @@
 "Source" = "Source";
 "Spotify: album art beside the notch while playing" = "Spotify: album art beside the notch while playing";
 "Start" = "Start";
-"Start / pause Pomodoro" = "Start / pause Pomodoro";
 "Start a Claude Code session and it shows up here." = "Start a Claude Code session and it shows up here.";
 "Startup" = "Startup";
 "Status colors" = "Status colors";
@@ -485,3 +483,14 @@
 "%@: 5-hour %lld%%" = "%@: 5-hour %lld%%";
 "%@: week %lld%%" = "%@: week %lld%%";
 "Read %@" = "Read %@";
+"Choose / pause Pomodoro" = "Choose / pause Pomodoro";
+"Pomodoro" = "Pomodoro";
+"Deep" = "Deep";
+"Ultradian" = "Ultradian";
+"Your layout" = "Your layout";
+"default" = "default";
+"Return" = "Return";
+"Key %lld" = "Key %lld";
+"START A POMODORO" = "START A POMODORO";
+"esc to close" = "esc to close";
+"%lld / %lld · long %lld after %lld" = "%lld / %lld · long %lld after %lld";

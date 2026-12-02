@@ -382,11 +382,10 @@ final class ModuleCenter {
     startTimer(minutes: d)
   }
 
-  /// Starts a Pomodoro cycle at its first focus block (25 / 5, long 15 after 4).
-  func startPomodoro() {
-    var p = Pomodoro(
-      focus: settings.pomoFocus, short: settings.pomoShort, long: settings.pomoLong,
-      rounds: settings.pomoRounds)
+  /// Starts a Pomodoro cycle at its first focus block: `layout` (a pick in the ⌃⌥P chooser or
+  /// the ⏲ menu, for this cycle only), or the Settings layout.
+  func startPomodoro(_ layout: PomodoroLayout? = nil) {
+    var p = (layout ?? settings.pomoLayout).pomodoro
     p.reset()
     pomodoro = p
     run(minutes: p.minutes(.focus))

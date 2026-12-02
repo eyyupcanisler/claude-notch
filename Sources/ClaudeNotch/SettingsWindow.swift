@@ -640,13 +640,16 @@ enum PomoPreset: String, CaseIterable, Hashable {
     }
   }
 
+  /// The same layouts as ⌃⌥P then 1, 2, 3 (`PomodoroChooser.builtIns`).
   private var values: (Int, Int, Int, Int)? {
+    let l: PomodoroLayout
     switch self {
-    case .classic: return (25, 5, 15, 4)
-    case .deep: return (50, 10, 30, 3)
-    case .ultradian: return (90, 20, 30, 3)
+    case .classic: l = .classic
+    case .deep: l = .deep
+    case .ultradian: l = .ultradian
     case .custom: return nil
     }
+    return (l.focus, l.short, l.long, l.rounds)
   }
 
   @MainActor

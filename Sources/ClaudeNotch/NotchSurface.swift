@@ -38,7 +38,8 @@ final class NotchSurface {
   /// Target outline of the current mode.
   var island: IslandGeometry {
     NotchMetrics.island(
-      state.mode, geometry: state.geometry, body: state.bodyHeight, wingSide: state.wingSide)
+      state.mode, geometry: state.geometry, body: state.bodyHeight, wingSide: state.wingSide,
+      chooserBody: state.chooser ? state.chooserHeight : nil)
   }
 
   /// Draws or reacts to anything at all (a hidden synthetic pill does not).

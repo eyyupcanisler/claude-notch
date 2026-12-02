@@ -482,6 +482,84 @@ final class PomodoroTests: XCTestCase {
   }
 }
 
+final class PomodoroChooserTests: XCTestCase {
+  func testBuiltInsAreTheSettingsPresetsInKeyOrder() {
+    XCTAssertEqual(PomodoroChooser.builtIns.map(\.name), [.classic, .deep, .ultradian])
+    XCTAssertEqual(PomodoroLayout.classic, PomodoroLayout(focus: 25, short: 5, long: 15, rounds: 4))
+    XCTAssertEqual(PomodoroLayout.deep, PomodoroLayout(focus: 50, short: 10, long: 30, rounds: 3))
+    XCTAssertEqual(
+      PomodoroLayout.ultradian, PomodoroLayout(focus: 90, short: 20, long: 30, rounds: 3))
+  }
+
+  func testDefaultBuiltInIsMarkedNotRepeated() {
+    let rows = PomodoroChooser.rows(default: .ultradian)
+    XCTAssertEqual(rows.map(\.name), [.classic, .deep, .ultradian])
+    XCTAssertEqual(rows.map(\.key), [1, 2, 3])
+    XCTAssertEqual(rows.map(\.isDefault), [false, false, true])
+  }
+
+  func testCustomDefaultAddsItsOwnRowWithoutANumber() {
+    let mine = PomodoroLayout(focus: 45, short: 10, long: 20, rounds: 2)
+    let rows = PomodoroChooser.rows(default: mine)
+    XCTAssertEqual(rows.map(\.name), [.classic, .deep, .ultradian, .yours])
+    XCTAssertEqual(rows.last?.key, nil)
+    XCTAssertEqual(rows.last?.layout, mine)
+    XCTAssertEqual(rows.filter(\.isDefault).map(\.name), [.yours])
+  }
+
+  func testKeysPickTheBuiltInsAndReturnTheDefault() {
+    let mine = PomodoroLayout(focus: 45, short: 10, long: 20, rounds: 2)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(1), default: mine), .classic)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(2), default: mine), .deep)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(3), default: mine), .ultradian)
+    XCTAssertEqual(PomodoroChooser.layout(for: .confirm, default: mine), mine)
+    XCTAssertNil(PomodoroChooser.layout(for: .cancel, default: mine))
+    XCTAssertNil(PomodoroChooser.layout(for: .pick(4), default: mine))
+  }
+
+  func testKeyCodesFromTheNumberRowKeypadReturnAndEscape() {
+    XCTAssertEqual(PomodoroChooser.key(code: 18), .pick(1))
+    XCTAssertEqual(PomodoroChooser.key(code: 19), .pick(2))
+    XCTAssertEqual(PomodoroChooser.key(code: 20), .pick(3))
+    XCTAssertEqual(PomodoroChooser.key(code: 83), .pick(1))
+    XCTAssertEqual(PomodoroChooser.key(code: 85), .pick(3))
+    XCTAssertEqual(PomodoroChooser.key(code: 36), .confirm)
+    XCTAssertEqual(PomodoroChooser.key(code: 76), .confirm)
+    XCTAssertEqual(PomodoroChooser.key(code: 53), .cancel)
+    XCTAssertNil(PomodoroChooser.key(code: 21), "4 is not a layout")
+    XCTAssertNil(PomodoroChooser.key(code: 49), "space does nothing")
+  }
+
+  /// The chooser only opens with no timer going; a running, paused or waiting one keeps the
+  /// one-press pause / resume / next phase.
+  func testShortcutOpensTheChooserOnlyWithNoTimerGoing() {
+    let now = Date()
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .idle, pomodoroActive: false), .openChooser)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .finished(at: now), pomodoroActive: false),
+      .openChooser, "a plain timer that ended")
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .finished(at: now), pomodoroActive: true),
+      .nextPhase)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .running(endsAt: now), pomodoroActive: true),
+      .toggle)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .paused(remaining: 60), pomodoroActive: false),
+      .toggle)
+  }
+
+  func testLayoutStartsAFreshCycle() {
+    let p = PomodoroLayout.classic.pomodoro
+    XCTAssertEqual(p.phase, .focus)
+    XCTAssertEqual(p.round, 1)
+    XCTAssertEqual(p.roundsBeforeLong, 4)
+    XCTAssertEqual(p.minutes(.focus), 25)
+    XCTAssertEqual(p.minutes(.longBreak), 15)
+  }
+}
+
 final class ContextLeftTests: XCTestCase {
   func testParseAndAlertEdge() {
     let json = #"{"session_id":"s1","context_window":{"remaining_percentage":18.4}}"#

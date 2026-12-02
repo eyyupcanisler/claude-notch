@@ -338,6 +338,10 @@ final class NotchSettings {
   var pomoRounds: Int {
     didSet { defaults.set(pomoRounds, forKey: "module.pomoRounds") }
   }
+  /// The Settings layout: what ⌃⌥P then ⏎ starts (the chooser's default).
+  var pomoLayout: PomodoroLayout {
+    PomodoroLayout(focus: pomoFocus, short: pomoShort, long: pomoLong, rounds: pomoRounds)
+  }
 
   /// `CLAUDE_NOTCH_DEMO=1`: a recording run (README demo). Its own clean settings, its own
   /// socket, no process discovery: nothing of the user's real sessions or modules shows.
