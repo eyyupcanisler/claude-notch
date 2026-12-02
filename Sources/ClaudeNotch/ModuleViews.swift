@@ -330,8 +330,8 @@ struct TimerPill: View {
     .padding(.top, NotchMetrics.pillOverlap)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     // The notch growing down: straight sides, rounded bottom.
-    .modifier(EarFlash(modules: modules, key: "pill", tint: tint, shape: shape))
-    .background(shape.fill(Color.black))
+    .modifier(
+        AlarmBeacon(active: modules.timerAlarm != nil, calm: modules.timerAlarmCalm, shape: shape))
   }
 }
 
@@ -382,6 +382,8 @@ struct TimerEar: View {
   /// Tint of the ears: white while focusing (or a plain timer), the "done" colour on a break
   /// and when a plain timer has ended; half as bright while paused or waiting.
   static func tint(_ modules: ModuleCenter, theme: NotchTheme) -> Color {
+    // A waiting alarm: dark digits on the violet ear.
+    if modules.timerAlarm != nil { return NotchTheme.alarmInk }
     let ended: Bool = {
       if case .finished = modules.timer.state { return modules.pomodoro == nil }
       return false
@@ -419,8 +421,8 @@ struct TimerEar: View {
     .frame(width: Self.width(remaining: seconds), height: height)
     // The part under the notch covers its rounded corner, so no gap shows where they meet.
     .padding(.leading, SpotifyEars.overlap)
-    .modifier(EarFlash(modules: modules, key: "timer", tint: tint, shape: shape))
-    .background(shape.fill(Color.black))
+    .modifier(
+        AlarmBeacon(active: modules.timerAlarm != nil, calm: modules.timerAlarmCalm, shape: shape))
     .contentShape(Rectangle())
   }
 }
@@ -450,8 +452,8 @@ struct RoundEar: View {
       .frame(width: max(width, Self.width(text: text)), height: height)
       // The part under the notch covers its rounded corner, so no gap shows where they meet.
       .padding(.trailing, SpotifyEars.overlap)
-      .modifier(EarFlash(modules: modules, key: "round", tint: tint, shape: shape))
-      .background(shape.fill(Color.black))
+      .modifier(
+        AlarmBeacon(active: modules.timerAlarm != nil, calm: modules.timerAlarmCalm, shape: shape))
       .contentShape(Rectangle())
       .accessibilityElement()
       .accessibilityLabel(loc("Pomodoro round \(text)"))
@@ -477,42 +479,39 @@ private struct EarDip: ViewModifier {
   }
 }
 
-/// A phase change (a break started, a break or the timer ended): the ear lights up in the
-/// timer's colour three times (about 1.5 s; under 3 flashes a second), so the change is seen
-/// without a sound, also in a Focus. An ear that comes out late (the wings' text had that
-/// side) plays the flash then, if it is under 10 s old; each ear plays each flash once.
-/// Reduce Motion: the same three, slower.
-private struct EarFlash<S: Shape>: ViewModifier {
-  let modules: ModuleCenter
-  let key: String
-  let tint: Color
+/// A timer alarm waits (a phase ended and was not seen yet, `ModuleCenter.timerAlarm`): the ear
+/// is violet, a colour no other signal in the notch uses, and a soft violet glow breathes
+/// around it (0.8 s each way, ease-in-out) until the user opens the notch, clicks the timer or
+/// starts the next phase. Calm enough for a quiet room, distinct at a glance from the amber
+/// "needs you", the blue "done" and the red "error". Reduce Motion, or `calm` (the alarm has
+/// waited `TimerAlarm.pulseWindow`): a steady glow, no animation. Otherwise the ear is black
+/// (fused to the notch).
+private struct AlarmBeacon<S: Shape>: ViewModifier {
+  let active: Bool
+  let calm: Bool
   let shape: S
-  @State private var trigger = 0
+  @State private var bright = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func body(content: Content) -> some View {
     content
-      .keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, glow in
-        view.background(shape.fill(tint.opacity(glow)))
-      } keyframes: { _ in
-        let k = reduceMotion ? 1.8 : 1.0
-        CubicKeyframe(0.6, duration: 0.1 * k)
-        CubicKeyframe(0.08, duration: 0.26 * k)
-        CubicKeyframe(0.6, duration: 0.1 * k)
-        CubicKeyframe(0.08, duration: 0.26 * k)
-        CubicKeyframe(0.6, duration: 0.1 * k)
-        CubicKeyframe(0, duration: 0.6 * k)
-      }
-      .onAppear { play() }
-      .onChange(of: modules.timerFlash?.id) { play() }
+      .background(shape.fill(active ? NotchTheme.alarm : Color.black))
+      .shadow(
+        color: active ? NotchTheme.alarm.opacity(bright ? 0.75 : 0.25) : .clear,
+        radius: bright ? 9 : 4, y: 2)
+      .onChange(of: active, initial: true) { _, on in update(on) }
+      .onChange(of: reduceMotion) { _, _ in update(active) }
+      .onChange(of: calm) { _, _ in update(active) }
   }
 
-  private func play() {
-    guard let f = modules.timerFlash, modules.timerFlashPlayed[key] != f.id,
-      Date().timeIntervalSince(f.at) < 10
-    else { return }
-    modules.timerFlashPlayed[key] = f.id
-    trigger += 1
+  private func update(_ on: Bool) {
+    // A new transaction without animation stops the repeating one.
+    var still = Transaction()
+    still.disablesAnimations = true
+    let steady = reduceMotion || calm
+    withTransaction(still) { bright = on && steady }
+    guard on, !steady else { return }
+    withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { bright = true }
   }
 }
 

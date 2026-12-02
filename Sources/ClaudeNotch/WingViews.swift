@@ -319,9 +319,10 @@ struct WingsView: View {
   static func moduleTint(_ note: ModuleNote, theme: NotchTheme) -> Color {
     switch note.source {
     case .calendar: return Color(hex: 0x8FA6FF)
-    case .timer: return theme.working
+    // Violet is the timer's alone (its alarm look, `NotchTheme.alarm`).
+    case .timer: return NotchTheme.alarm
     case .battery: return (note.level ?? 1) <= 0.1 ? theme.error : theme.done
-    case .shelf: return Color(hex: 0xC3A8FF)
+    case .shelf: return Color.white.opacity(0.75)
     case .weather: return Color(hex: 0x56CFE3)
     case .claude: return theme.needs
     case .usage: return (note.digits.flatMap(Int.init) ?? 0) >= 95 ? theme.error : theme.needs

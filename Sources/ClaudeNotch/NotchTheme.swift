@@ -33,6 +33,10 @@ struct NotchTheme: Sendable {
   let grainOpacity: Double
 
   static let band = Color.black
+  /// The timer alarm (a phase ended and was not seen yet): violet, used by no other signal.
+  static let alarm = Color(hex: 0xB392F0)
+  /// Text and icons on the violet alarm ear.
+  static let alarmInk = Color(hex: 0x0B0B0C, opacity: 0.88)
   static let bandInk = Color.white
   static let bandSecondary = Color.white.opacity(0.62)
   /// Text or a glyph on a solid status fill (chips, capsules, the picked option number): black,

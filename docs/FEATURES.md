@@ -136,9 +136,15 @@ long one: what each part does, the settings behind it, and how it works inside.
   under it; during a Pomodoro a matching ear on the left shows the round, like *2/4*, when the
   menus of the app in front leave room for it (it never covers a menu: see
   [ADR 0001](adr/0001-never-cover-what-the-user-clicks.md)). The ears grow out of the notch
-  when the timer starts and dip when you pause or resume it. When a phase changes (a break
-  starts, a break or the timer ends) they light up three times in the timer's colour, also
-  during a Focus / Do Not Disturb, when no sound plays and no note shows. Between Pomodoro
+  when the timer starts and dip when you pause or resume it. When a phase ends (a focus
+  block, a break or a plain timer) they turn **violet**, a colour nothing else in the notch
+  uses, with a soft glow breathing around them, until you see it: open the notch, click the
+  timer or start the next phase (also during a Focus / Do Not Disturb, when no note shows).
+  When the chime is muted (silent mode, quiet hours or a Focus), the trackpad answers a finger
+  resting on it (no click) with a few pulses for 10 minutes, also with the screen off: touch
+  it to check whether your timer ended. (The trackpad cannot pulse on its own, without a
+  finger; noticing a resting finger uses Apple's private MultitouchSupport framework, and
+  without it the alarm is only visual.) Between Pomodoro
   phases they stay out with a ▶ and the next block's length until you start it; Settings → *Modules → Timer and Pomodoro → Where the timer shows → Under the notch*
   makes the notch grow down with the time instead). **⌃⌥P with no timer going opens a
   small chooser under the notch:** press 1 (Classic 25 / 5), 2 (Deep 50 / 10) or 3 (Ultradian

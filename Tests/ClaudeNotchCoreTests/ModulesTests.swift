@@ -560,6 +560,35 @@ final class PomodoroChooserTests: XCTestCase {
   }
 }
 
+final class TimerAlarmTests: XCTestCase {
+  func testChimeIsMutedByFocusSilentModeOrQuietHours() {
+    XCTAssertFalse(TimerAlarm.chimeMuted(focusActive: false, silentMode: false, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: true, silentMode: false, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: false, silentMode: true, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(focusActive: false, silentMode: false, quietHours: true))
+  }
+
+  /// Touches answer only when the chime was muted, and only for ten minutes; the violet look
+  /// itself has no time limit (it stays until seen).
+  func testTouchesAnswerOnlyWhenMutedWithinTheWindow() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    let muted = TimerAlarm(raisedAt: t0, muted: true)
+    XCTAssertTrue(muted.answersTouch(at: t0))
+    XCTAssertTrue(muted.answersTouch(at: t0.addingTimeInterval(599)))
+    XCTAssertTrue(muted.answersTouch(at: t0.addingTimeInterval(600)))
+    XCTAssertFalse(muted.answersTouch(at: t0.addingTimeInterval(601)))
+    let audible = TimerAlarm(raisedAt: t0, muted: false)
+    XCTAssertFalse(audible.answersTouch(at: t0), "the chime played: no pulses")
+  }
+
+  /// The first pulse at the touch-down itself was not felt (2 of 3 in the hands-on test):
+  /// the answer starts a moment later and has one more pulse.
+  func testAnswerIsFourPulsesStartingAfterTheTouch() {
+    XCTAssertEqual(TimerAlarm.answerPulses, 4)
+    XCTAssertGreaterThan(TimerAlarm.firstPulseDelay, 0)
+  }
+}
+
 final class ContextLeftTests: XCTestCase {
   func testParseAndAlertEdge() {
     let json = #"{"session_id":"s1","context_window":{"remaining_percentage":18.4}}"#

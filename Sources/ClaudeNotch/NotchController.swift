@@ -99,6 +99,12 @@ final class NotchController {
     wings.questionMode = settings.questionMode
     registerShortcuts()
     modules.onNote = { [weak self] note in self?.moduleNote(note) }
+    // A timer alarm raised while the open panel shows its list is seen at once (the timer's
+    // tile is there); not while Quick settings or the chooser cover it.
+    modules.timerSeenNow = { [weak self] in
+      guard let self else { return false }
+      return self.expandedID != nil && !self.panelCovered
+    }
     modules.usage.onContextLow = { [weak self] sid, left in
       guard let self else { return }
       let name = self.store.sessions[sid].map { self.store.displayName(for: $0) } ?? loc("Session")
@@ -484,6 +490,8 @@ final class NotchController {
     }
     if opening {
       expandedID = id
+      // Opening the notch (any way) is seeing a waiting timer alarm.
+      modules.acknowledgeTimerAlarm()
       wings.clearAll()
       freezeOrder()
       onExpand?()
@@ -2262,6 +2270,9 @@ final class NotchController {
       "key_mode": .bool(ui.keyMode),
       "pomodoro_chooser": .bool(ui.pomoChooser),
       "quick_settings": .bool(ui.quickSettings),
+      "timer_alarm": modules.timerAlarm.map {
+        .object(["muted": .bool($0.muted), "trackpad": .bool(modules.trackpadWatching)])
+      } ?? .null,
       "timer": .string({
         switch modules.timer.state {
         case .idle: return "idle"

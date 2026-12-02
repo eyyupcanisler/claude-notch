@@ -880,6 +880,43 @@ public enum PomodoroChooser {
   }
 }
 
+// MARK: - Timer alarm
+
+/// A timer phase ended (a focus block, a break, a plain timer) and the user has not seen it
+/// yet. The notch shows it in violet until they open the notch, click the timer or start the
+/// next phase. When its chime is muted (a Focus, silent mode, quiet hours) the trackpad answers
+/// a resting finger with pulses instead: the only silent signal that reaches someone away from
+/// the screen, since the trackpad pulses only under a touching finger (measured 2026-11-26).
+public struct TimerAlarm: Sendable, Equatable {
+  /// Touches answer for this long after the end; the violet look stays until seen.
+  public static let pulseWindow: TimeInterval = 600
+  /// Pulses per answered touch: the first one, at the touch-down itself, is not felt.
+  public static let answerPulses = 4
+  public static let pulseGap: TimeInterval = 0.12
+  /// The answer starts a moment after the touch-down, when the trackpad feels the finger.
+  public static let firstPulseDelay: TimeInterval = 0.1
+
+  public var raisedAt: Date
+  /// The chime did not play: the trackpad answers touches.
+  public var muted: Bool
+
+  public init(raisedAt: Date, muted: Bool) {
+    self.raisedAt = raisedAt
+    self.muted = muted
+  }
+
+  /// Whether the module chime is muted: a Focus or silent mode (`FocusIslands`), or quiet
+  /// hours (which mute every ClaudeNotch sound).
+  public static func chimeMuted(focusActive: Bool, silentMode: Bool, quietHours: Bool) -> Bool {
+    quietHours || !FocusIslands.playsModuleSound(focusActive: focusActive, silentMode: silentMode)
+  }
+
+  /// A touch at `now` answers with pulses: only when muted, within `pulseWindow`.
+  public func answersTouch(at now: Date) -> Bool {
+    muted && now.timeIntervalSince(raisedAt) <= Self.pulseWindow
+  }
+}
+
 // MARK: - Context window (from the statusLine payload)
 
 /// How much of a session's context window is left, from one statusLine payload
