@@ -254,7 +254,11 @@ final class ModuleCenter {
           subtitle: sub.joined(separator: " · "), digits: until.digits, unit: until.unit,
           link: item.joinURL, validUntil: item.start))
       // A Focus drops the note (`WingPlanner`), and its chime with it.
-      if FocusIslands.playsModuleSound(focusActive: settings.focusOn) { settings.play("Tink") }
+      if FocusIslands.playsModuleSound(
+        focusActive: settings.focusOn, silentMode: settings.silentMode)
+      {
+        settings.play("Tink")
+      }
     }
     nextEvent = CalendarReminder.next(events, now: now)
     scheduleCalendarWake(now)
@@ -297,6 +301,15 @@ final class ModuleCenter {
     {
       NSWorkspace.shared.openApplication(at: app, configuration: .init())
     }
+  }
+
+  // MARK: - Shelf switch
+
+  /// Turning the shelf off now would delete pinned items ("Delete pinned items when the shelf
+  /// is turned off" is on and some are pinned): the switch asks first, in the window and on
+  /// the quick page.
+  var shelfOffDeletesPins: Bool {
+    settings.shelfEnabled && settings.shelfDeletePinsWhenOff && !shelf.pinned.isEmpty
   }
 
   // MARK: - Timer
@@ -449,7 +462,9 @@ final class ModuleCenter {
       try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
       guard !Task.isCancelled, let self, self.timer.settle(at: Date()) else { return }
       self.flashTimer()
-      if FocusIslands.playsModuleSound(focusActive: self.settings.focusOn) {
+      if FocusIslands.playsModuleSound(
+        focusActive: self.settings.focusOn, silentMode: self.settings.silentMode)
+      {
         self.settings.play("Glass")
       }
       let id = "timer:\(Int(end.timeIntervalSince1970))"

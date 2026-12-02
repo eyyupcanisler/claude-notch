@@ -201,6 +201,9 @@ final class WingWhoTests: XCTestCase {
   func testAModuleChimeFollowsItsNote() {
     XCTAssertTrue(FocusIslands.playsModuleSound(focusActive: false))
     XCTAssertFalse(FocusIslands.playsModuleSound(focusActive: true))
+    // Silent mode mutes the chimes too (it used to let the timer and calendar chime).
+    XCTAssertFalse(FocusIslands.playsModuleSound(focusActive: false, silentMode: true))
+    XCTAssertFalse(FocusIslands.playsModuleSound(focusActive: true, silentMode: true))
     // Under a Focus the note itself is dropped, so the chime is silent with it.
     var w = WingPlanner()
     w.setFocusActive(true)

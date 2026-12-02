@@ -139,8 +139,8 @@ long one: what each part does, the settings behind it, and how it works inside.
   when the timer starts and dip when you pause or resume it. When a phase changes (a break
   starts, a break or the timer ends) they light up three times in the timer's colour, also
   during a Focus / Do Not Disturb, when no sound plays and no note shows. Between Pomodoro
-  phases they stay out with a ▶ and the next block's length until you start it; Settings → *Modules → Timer and Pomodoro → Show a running timer → Under the notch
-  (large)* makes the notch grow down with the time instead). **⌃⌥P with no timer going opens a
+  phases they stay out with a ▶ and the next block's length until you start it; Settings → *Modules → Timer and Pomodoro → Where the timer shows → Under the notch*
+  makes the notch grow down with the time instead). **⌃⌥P with no timer going opens a
   small chooser under the notch:** press 1 (Classic 25 / 5), 2 (Deep 50 / 10) or 3 (Ultradian
   90 / 20), or ⏎ for the layout set in Settings (the white row; a custom one gets its own row);
   esc, a click elsewhere or ⌃⌥P again closes it without starting anything. A number is for
@@ -149,6 +149,16 @@ long one: what each part does, the settings behind it, and how it works inside.
   Spotify cover and controls, a clipboard shelf with pinning (one folded line in the panel:
   click it to see the copied items), weather, plan usage, battery,
   quiet hours and a silent mode.
+- **Settings without leaving the notch.** ⚙ in the panel's top bar turns the panel into
+  **Quick settings**: rows, status colors, open on hover, small mark only, the timer (on/off,
+  where it shows, the default Pomodoro), the six modules, silent mode and quiet hours, all live.
+  A line appears under a switch only when something needs you (calendar access, Spotify
+  permission, no weather city, plan usage not connected). **All settings…** opens the Settings
+  window for setup (Claude Code connection, calendar source and Google sign-in, weather city,
+  shortcuts, permissions, language, startup). In the window each setting is one short line; its
+  longer explanation is behind the ⓘ beside it. While Quick settings are open nothing behind
+  them can be allowed or answered: ⌃⌥Y / ⌃⌥N bring the list back first, and a new request does
+  too. Silent mode also mutes the timer and calendar chimes.
 - **Light on the machine.** Event-driven: no polling loops while idle, ~40 MB with the panel
   closed. Works on external displays too (a pill stands in for the notch).
 

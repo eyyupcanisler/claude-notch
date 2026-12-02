@@ -213,8 +213,12 @@ final class NotchController {
     }
     if let e = expandedID, surfaces[e] == nil {
       expandedID = nil
-      // The chooser went with its screen: nothing may keep acting as if it were open.
+      // The chooser / Quick settings went with their screen: nothing may keep acting as if
+      // they were open, and the keyboard mode goes too (as in `collapse`).
       ui.pomoChooser = false
+      ui.quickSettings = false
+      ui.keyMode = false
+      previousApp = nil
     }
     let a = active?.displayID
     activeID = a.flatMap { surfaces[$0] != nil ? $0 : nil } ?? primaryID
@@ -260,6 +264,11 @@ final class NotchController {
   func refresh() {
     let now = Date()
     syncQuestionPeek()
+    // A request or question that arrived while Quick settings cover the list: back to the list.
+    if ui.quickSettings, !waitingIDs().isSubset(of: quickSettingsSeen) {
+      log("quick settings -> list: a request arrived")
+      leaveQuickSettings()
+    }
     defer { syncOptionKeys() }
     // The marks follow the store: one goes when its reason is gone (answered, handled, seen),
     // one is added for what opened while the panel was up; the long text of an answered
@@ -521,6 +530,7 @@ final class NotchController {
     expandedID = nil
     ui.keyMode = false
     ui.pomoChooser = false
+    ui.quickSettings = false
     ui.shortcutOpen = false
     shortcutOpenTask?.cancel()
     shortcutOpenTask = nil
@@ -771,8 +781,15 @@ final class NotchController {
     }
     log("hotkey \(role) \(pressed ? "down" : "up")")
     // Under the chooser no card or question is on screen: the decision keys do nothing (not
-    // even a hidden reveal or selection change).
-    if ui.pomoChooser, role == .allow || role == .deny { return }
+    // even a hidden reveal or selection change). Over Quick settings they bring the list back,
+    // so the request shows; they decide nothing.
+    if panelCovered, role == .allow || role == .deny {
+      if pressed, ui.quickSettings, !ui.pomoChooser {
+        leaveQuickSettings()
+        refresh()
+      }
+      return
+    }
     // A question on screen and no permission request: Y sends / goes on, N hands it to the
     // terminal, 1…4 pick. A permission request on screen always keeps Y / N.
     if let q = shownQuestion(), shownRequest(at: Date()) == nil {
@@ -926,8 +943,8 @@ final class NotchController {
   /// the wings show (their 4 s phase). nil when none is on screen (only a mark shows, the
   /// wings went back, the slot is empty).
   private func shownRequest(at now: Date = Date()) -> ShownRequest? {
-    // The chooser covers the panel: no card is on screen for ⌃⌥Y / ⌃⌥N to act on.
-    if ui.pomoChooser && expandedID != nil { return nil }
+    // The chooser or Quick settings cover the panel: no card is on screen for ⌃⌥Y / ⌃⌥N.
+    if panelCovered { return nil }
     if let e = expandedID, surfaces[e]?.state.mode == .expanded {
       guard let card = RowKind.slotCard(store: store, ui: ui) else { return nil }
       let opened = ui.openedCards.contains(card.id)
@@ -1130,8 +1147,8 @@ final class NotchController {
       if shortcutPauses <= 1 { hotKeys?.register(role, old) }
       updateKeyHints()
       return status == OSStatus(eventHotKeyExistsErr)
-        ? loc("This shortcut is already registered; the previous one stays.")
-        : loc("The shortcut could not be registered (error \(String(status))); the previous one stays.")
+        ? loc("This shortcut is already in use; the previous one stays.")
+        : loc("Could not set this shortcut (error \(String(status))); the previous one stays.")
     }
     settings.setShortcut(role, combo)
     // Registered only to test it: another recorder still listens, so it stays off for now.
@@ -1244,6 +1261,13 @@ final class NotchController {
       if !command { chooserKey(keyCode) }
       return true
     }
+    // Quick settings cover the list: only Esc (close) acts; ⏎, ⌘⏎, the arrows... would drive
+    // cards and rows nobody can see.
+    if ui.quickSettings {
+      guard keyCode == 53 else { return false }
+      collapse()
+      return true
+    }
     switch keyCode {
     case 36, 76:  // return / enter
       if command && shift {
@@ -1313,9 +1337,9 @@ final class NotchController {
   // MARK: - Decisions (the single path for clicks, holds, keys and global shortcuts)
 
   func decide(_ id: String, _ decision: PermissionDecision, source: DecisionSource) {
-    // The chooser covers the cards: nothing hidden behind it is decided (e.g. a hold-to-allow
-    // that started on the panel before ⌃⌥P turned it into the chooser).
-    guard !ui.pomoChooser, let card = store.card(id: id) else { return }
+    // The chooser or Quick settings cover the cards: nothing hidden behind them is decided
+    // (e.g. a hold-to-allow that started on the panel before ⌃⌥P turned it into the chooser).
+    guard !panelCovered, let card = store.card(id: id) else { return }
     let now = Date()
     guard store.isArmed(card), now >= ui.pagerArmedAt else { return }
     if source == .key {
@@ -1375,6 +1399,7 @@ final class NotchController {
 
   /// "Deny all N requests in this session": every card of the session, in one step.
   private func denyAll(sessionID: String) {
+    guard !panelCovered else { return }
     let cards = store.cards(for: sessionID)
     guard let first = cards.first, store.isArmed(first), Date() >= ui.pagerArmedAt else { return }
     let selectedGoes = cards.contains { $0.id == ui.selectedCardID }
@@ -1500,7 +1525,7 @@ final class NotchController {
   /// The held question whose options the user sees right now: the oldest, while the panel is
   /// open. The wings show no options (a click on them opens the panel).
   private func shownQuestion() -> PendingQuestion? {
-    expandedID != nil && !ui.pomoChooser ? store.questions.first : nil
+    expandedID != nil && !panelCovered ? store.questions.first : nil
   }
 
   private func syncOptionKeys() {
@@ -1865,13 +1890,17 @@ final class NotchController {
       denyAll: { [weak self] sid in self?.denyAll(sessionID: sid) },
       togglePin: { [weak self] in self?.ui.pinned.toggle() },
       openSettings: { [weak self] in self?.openSettings() },
+      toggleQuickSettings: { [weak self] in self?.toggleQuickSettings() },
       expand: { [weak self] id in self?.expand(id, reason: .click) },
       wingTap: { [weak self] id in self?.wingTap(id) },
       showCards: { [weak self] in
         guard let self, let first = self.store.pending.first else { return }
+        // The chip stays in the band over Quick settings: it brings the list back first.
+        self.leaveQuickSettings()
         self.selectCard(first.id)
         self.ui.selectedSessionID = first.sessionID
         self.ui.slotFrozenEmpty = false
+        self.refresh()
       },
       bodyHeight: { [weak self] id, mode, h in
         guard let s = self?.surfaces[id], abs((s.state.bodyHeight[mode] ?? 0) - h) > 0.5 else {
@@ -1903,8 +1932,57 @@ final class NotchController {
     )
   }
 
+  /// The Settings window ("All settings…" on the quick page, the menu-bar item, Spotlight). An
+  /// open panel closes first: the window is where the user works now.
   func openSettings() {
+    if expandedID != nil {
+      // The window takes the keyboard next: re-activating the app the panel came from first
+      // could put the window behind it.
+      previousApp = nil
+      collapse()
+    }
     settingsWindow?.show()
+  }
+
+  /// ⚙ in the panel band: the open panel turns into Quick settings, or back into the list.
+  private func toggleQuickSettings() {
+    guard expandedID != nil else { return }
+    if ui.quickSettings {
+      leaveQuickSettings()
+    } else {
+      quickSettingsSeen = waitingIDs()
+      ui.quickSettings = true
+    }
+    refresh()
+  }
+
+  /// The chooser or Quick settings cover the open panel's cards and rows: nothing behind them
+  /// may be decided or driven by keys.
+  private var panelCovered: Bool { expandedID != nil && (ui.pomoChooser || ui.quickSettings) }
+
+  /// Requests and questions waiting when Quick settings opened: one that arrives later brings
+  /// the list back (`refresh`), so nothing waits unseen behind the page.
+  private var quickSettingsSeen: Set<String> = []
+
+  private func waitingIDs() -> Set<String> {
+    Set(store.pending.map(\.id) + store.questions.map(\.id))
+  }
+
+  /// Back to the list from Quick settings. The cards come on screen again, so they wait the
+  /// new-card delay before a key or a button decides them, like a card that just arrived.
+  private func leaveQuickSettings() {
+    guard ui.quickSettings else { return }
+    ui.quickSettings = false
+    let now = Date()
+    ui.pagerArmedAt = max(ui.pagerArmedAt, now.addingTimeInterval(SessionStore.armDelayNew))
+    // The rows come back under a still pointer: the second click of a double-click on
+    // "‹ Back" must not land on one (focus, hide, pin).
+    disarmRowClicks()
+    if let q = store.questions.first {
+      ui.questionArmedAt[q.id] = max(
+        ui.questionArmedAt[q.id] ?? .distantPast, now.addingTimeInterval(QuestionAnswerView.armDelay))
+    }
+    scheduleArmTick()
   }
 
   /// Whether a click on a row may act now (see `rowClicksArmedAt`); a dropped one is logged.
@@ -2183,6 +2261,7 @@ final class NotchController {
       "density": .string(settings.density.rawValue), "pinned": .bool(ui.pinned),
       "key_mode": .bool(ui.keyMode),
       "pomodoro_chooser": .bool(ui.pomoChooser),
+      "quick_settings": .bool(ui.quickSettings),
       "timer": .string({
         switch modules.timer.state {
         case .idle: return "idle"
@@ -2323,6 +2402,11 @@ final class NotchController {
       wings.markOnly = b
     }
     if json["open_settings"] == .bool(true) { openSettings() }
+    // Quick settings in the open panel (the panel opens first when it is closed).
+    if json["quick_settings"] == .bool(true) {
+      if expandedID == nil, let id = primaryID { expand(id, reason: .click) }
+      if expandedID != nil, !ui.quickSettings { toggleQuickSettings() }
+    }
     // {"set_shortcut": {"role": "allow", "keys": [keyCode, carbonModifiers]}} (the recorder's
     // path) and {"reset_shortcuts": true}.
     var shortcutError: JSONValue = .null

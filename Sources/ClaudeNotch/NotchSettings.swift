@@ -27,7 +27,7 @@ enum Density: String, CaseIterable, Sendable {
   var title: String {
     switch self {
     case .compact: return loc("Compact")
-    case .rich: return loc("Rich")
+    case .rich: return loc("Detailed")
     }
   }
 }
@@ -132,8 +132,8 @@ enum TimerStyle: String, CaseIterable, Sendable {
 
   var title: String {
     switch self {
-    case .beside: return loc("Beside the notch (compact)")
-    case .below: return loc("Under the notch (large)")
+    case .beside: return loc("Beside the notch")
+    case .below: return loc("Under the notch")
     }
   }
 }

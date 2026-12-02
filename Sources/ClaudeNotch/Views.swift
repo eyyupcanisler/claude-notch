@@ -45,6 +45,8 @@ struct NotchActions {
   var denyAll: @MainActor (String) -> Void = { _ in }
   var togglePin: @MainActor () -> Void = {}
   var openSettings: @MainActor () -> Void = {}
+  /// ⚙ in the panel band: the open panel shows Quick settings / goes back to the list.
+  var toggleQuickSettings: @MainActor () -> Void = {}
   /// Quits the app (the band's power button, after its second click).
   var quit: @MainActor () -> Void = { NSApp.terminate(nil) }
   var expand: @MainActor (CGDirectDisplayID) -> Void = { _ in }
@@ -369,6 +371,10 @@ struct NotchRootView: View {
     case .collapsed, .peek:
       // The wings live in the band row: nothing is drawn below the band.
       Color.clear.frame(height: 0)
+    case .expanded where ui.quickSettings && !surface.chooser:
+      QuickSettingsView(settings: settings, modules: modules, actions: actions)
+        .measuredHeight { actions.bodyHeight(g.displayID, .expanded, $0) }
+        .transition(.opacity.animation(Motion.contentOut))
     case .expanded where surface.chooser:
       PomodoroChooserView(settings: settings, actions: actions)
         .measuredHeight { actions.chooserHeight(g.displayID, $0) }

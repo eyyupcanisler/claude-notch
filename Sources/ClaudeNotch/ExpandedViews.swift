@@ -24,7 +24,8 @@ struct ExpandedToolbar: View {
           label: ui.pinned ? loc("Unpin") : loc("Pin"), active: ui.pinned,
           action: actions.togglePin)
         BandIconButton(
-          icon: "gearshape", label: loc("Settings"), active: false, action: actions.openSettings)
+          icon: "gearshape", label: loc("Quick settings"), active: ui.quickSettings,
+          action: actions.toggleQuickSettings)
         BandQuitButton(quit: actions.quit)
         BandIconButton(
           icon: settings.silentMode ? "bell.slash.fill" : "bell",

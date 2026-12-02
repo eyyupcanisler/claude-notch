@@ -177,10 +177,10 @@ final class HookInstaller {
       return loc("Could not install: \(failed.text)")
     }
     if uninstall {
-      return loc("Hooks removed and your status line put back. Open Claude Code sessions are affected once restarted.")
+      return loc("Disconnected. Your own status line is back, if you had one. Open Claude Code sessions change after a restart.")
     }
     return hooks
-      ? loc("Connected. Open Claude Code sessions use it from their next message; plan usage shows once Claude Code next updates its status line.")
-      : loc("Status line connected. Plan usage shows once Claude Code next updates its status line.")
+      ? loc("Connected. Open Claude Code sessions use it from their next message; plan usage shows then too.")
+      : loc("Plan usage connected. It shows after your next message in any Claude Code session.")
   }
 }

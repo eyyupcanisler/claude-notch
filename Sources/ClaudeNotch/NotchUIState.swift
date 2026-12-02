@@ -30,6 +30,8 @@ final class NotchUIState {
   /// The open panel is the Pomodoro chooser (⌃⌥P with no timer going): a small card under the
   /// notch instead of the panel; it holds the keyboard (`keyMode`) until a pick or esc.
   var pomoChooser = false
+  /// The open panel shows Quick settings (⚙ in the band) instead of the session list.
+  var quickSettings = false
   var selectedCardID: String?
   var selectedSessionID: String?
   /// Session order captured when the pointer entered the panel (no reordering under it).
