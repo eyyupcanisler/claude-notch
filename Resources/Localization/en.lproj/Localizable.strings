@@ -603,3 +603,9 @@
 "Claude Code connection…" = "Claude Code connection…";
 "Delete pinned items?" = "Delete pinned items?";
 "Turn off and delete" = "Turn off and delete";
+"Claude sounds" = "Claude sounds";
+"A sound when Claude asks for permission, asks a question, finishes or hits an error. Tick only the ones you want; ticking one plays it once. Change each sound in All settings. Timer and calendar chimes are separate." = "A sound when Claude asks for permission, asks a question, finishes or hits an error. Tick only the ones you want; ticking one plays it once. Change each sound in All settings. Timer and calendar chimes are separate.";
+"Permission" = "Permission";
+"Question" = "Question";
+"Quiet hours now: no sound until %@." = "Quiet hours now: no sound until %@.";
+"A Focus is on: only permission requests and questions make a sound." = "A Focus is on: only permission requests and questions make a sound.";

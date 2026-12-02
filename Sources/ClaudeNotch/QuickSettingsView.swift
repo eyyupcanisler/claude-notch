@@ -22,8 +22,16 @@ struct QuickSettingsView: View {
   static let padding: CGFloat = 10
   static let columnSpacing: CGFloat = 10
   static let sectionSpacing: CGFloat = 10
+  /// The panel band's height: the page has `NotchMetrics.maxHeight` minus this under it.
+  var bandHeight: CGFloat = 0
 
+  /// One page at its own height. Only when several warnings show at once and it would not
+  /// fit under the band does it scroll, instead of being cut off at All settings….
   var body: some View {
+    page.scrollsPast(NotchMetrics.maxHeight - bandHeight)
+  }
+
+  private var page: some View {
     VStack(alignment: .leading, spacing: 8) {
       header.notchEnter(0)
       EqualWidthHStack(spacing: Self.columnSpacing) {
@@ -292,13 +300,48 @@ struct QuickSettingsView: View {
     }
   }
 
+  /// Claude's sounds first (one switch for all four, a tick for each), then what mutes them,
+  /// and a grey line when quiet hours or a Focus mute them right now: everything about "why
+  /// is there no sound?" on one card, without the Settings window.
   private var sound: some View {
     QuickSection(title: loc("Sound")) {
+      QuickSwitch(
+        title: loc("Claude sounds"),
+        info: loc("A sound when Claude asks for permission, asks a question, finishes or hits an error. Tick only the ones you want; ticking one plays it once. Change each sound in All settings. Timer and calendar chimes are separate."),
+        isOn: claudeSoundsBinding)
+      SoundTicks(settings: settings)
       QuickSwitch(
         title: loc("Silent mode"),
         info: loc("Only permission requests and questions show beside the notch and make a sound; the panel still shows everything. Timer and calendar chimes are muted too. The 🔔 in the panel band does the same."),
         isOn: $settings.silentMode)
       QuickSwitch(title: loc("Quiet hours"), info: quietInfo, isOn: $settings.quietHours)
+      if let muteLine { QuickNote(text: muteLine, warning: false) }
+    }
+  }
+
+  /// Turning Claude's sounds on plays the first one as a sample, so you hear at once that it
+  /// works (and how loud it is).
+  private var claudeSoundsBinding: Binding<Bool> {
+    Binding(
+      get: { settings.claudeSounds },
+      set: { on in
+        settings.claudeSounds = on
+        if on, let first = SoundEvent.allCases.first { settings.preview(first) }
+      })
+  }
+
+  /// Why no sound plays right now although it is switched on (`SoundMute`).
+  private var muteLine: String? {
+    switch SoundMute.now(
+      quietNow: settings.isQuiet(), quietEnd: settings.quietEnd, focusOn: settings.focusOn)
+    {
+    case .quietHours(let end)?:
+      let until = String(format: "%02d:00", end)
+      return loc("Quiet hours now: no sound until \(until).")
+    case .focus?:
+      return loc("A Focus is on: only permission requests and questions make a sound.")
+    case nil:
+      return nil
     }
   }
 
@@ -385,6 +428,89 @@ private struct QuickSwitch: View {
       PanelSwitch(isOn: $isOn, label: title)
     }
     .frame(minHeight: 24)
+  }
+}
+
+/// Claude's four sounds as ticks under the "Claude sounds" switch: on one line when they fit
+/// (English and Turkish do at the 600 pt panel), else two per line, else one per line.
+/// Ticking one plays its sound once, so you hear what you will get. Not private: the tests
+/// check that they fit on one line.
+struct SoundTicks: View {
+  @Bindable var settings: NotchSettings
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 10) {
+        ForEach(SoundEvent.allCases, id: \.self) { tick($0) }
+      }
+      Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 0) {
+        GridRow {
+          tick(.permission)
+          tick(.question)
+        }
+        GridRow {
+          tick(.done)
+          tick(.error)
+        }
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(SoundEvent.allCases, id: \.self) { tick($0) }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func tick(_ e: SoundEvent) -> some View {
+    SoundTick(
+      title: e.shortTitle, label: e.title,
+      isOn: Binding(
+        get: { settings.soundEnabled(e) },
+        set: { on in
+          settings.setSound(e, on)
+          if on { settings.preview(e) }
+        }))
+  }
+}
+
+/// A tick box and its word, for the black panel: an off-white box with a dark tick when on
+/// (the Allow button's colors), an outlined box when off. Press: the app's `PressScale`; the
+/// box fills with `Motion.tick` (color and opacity only); hover changes are instant. VoiceOver
+/// sees a standard switch named `label`.
+private struct SoundTick: View {
+  let title: String
+  let label: String
+  @Binding var isOn: Bool
+  @State private var hover = false
+  @Environment(\.notchTheme) private var theme
+
+  var body: some View {
+    let box = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+    Button { isOn.toggle() } label: {
+      HStack(spacing: 5) {
+        ZStack {
+          box.fill(isOn ? theme.primaryFill : Color.white.opacity(hover ? 0.1 : 0.04))
+          box.strokeBorder(Color.white.opacity(isOn ? 0 : (hover ? 0.55 : 0.4)), lineWidth: 1)
+          Image(systemName: "checkmark")
+            .font(.system(size: 7.5, weight: .heavy))
+            .foregroundStyle(theme.primaryText)
+            .opacity(isOn ? 1 : 0)
+        }
+        .frame(width: 12, height: 12)
+        Text(title)
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(isOn || hover ? theme.ink : theme.secondary)
+          .lineLimit(1)
+          .fixedSize()
+      }
+      .frame(minHeight: 22)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(PressScale())
+    .onHover { hover = $0 }
+    .animation(Motion.tick, value: isOn)
+    .accessibilityRepresentation {
+      Toggle(label, isOn: $isOn)
+    }
   }
 }
 
@@ -605,5 +731,17 @@ private struct EqualWidthHStack: Layout {
         at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
         proposal: ProposedViewSize(width: column, height: nil))
     }
+  }
+}
+
+extension View {
+  /// This view at its own height while that is at most `limit`; taller, it is `limit` high and
+  /// scrolls. Laid out at its ideal height, as the panel lays out its body: a scroll view takes
+  /// its content's height there, and the frame stops it at `limit`. No bounce while it fits.
+  func scrollsPast(_ limit: CGFloat) -> some View {
+    ScrollView(.vertical) { self }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: max(0, limit))
+      .fixedSize(horizontal: false, vertical: true)
   }
 }

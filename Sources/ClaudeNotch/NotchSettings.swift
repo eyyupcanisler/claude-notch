@@ -99,6 +99,17 @@ enum SoundEvent: String, CaseIterable, Sendable {
     }
   }
 
+  /// One word, for the ticks under "Claude sounds" in Quick settings (`title` is the full name,
+  /// read by VoiceOver there).
+  var shortTitle: String {
+    switch self {
+    case .permission: return loc("Permission")
+    case .question: return loc("Question")
+    case .done: return loc("Done")
+    case .error: return loc("Error")
+    }
+  }
+
   var soundName: String {
     switch self {
     case .permission, .question: return "Ping"
@@ -477,6 +488,19 @@ final class NotchSettings {
   func setSound(_ e: SoundEvent, _ on: Bool) {
     sounds[e] = on
     defaults.set(on, forKey: "sound.\(e.rawValue)")
+  }
+
+  /// Claude's four sounds as one switch (Quick settings): on while any of them is on. Setting
+  /// it turns all four on or off, so off and then on again gives all four, not the earlier mix.
+  var claudeSounds: Bool {
+    get { SoundEvent.allCases.contains { soundEnabled($0) } }
+    set { for e in SoundEvent.allCases { setSound(e, newValue) } }
+  }
+
+  /// Plays the sound chosen for `e` once, as a sample: a direct click, so quiet hours and
+  /// silent mode do not hold it back (as picking a sound in the Settings window).
+  func preview(_ e: SoundEvent) {
+    NSSound(named: NSSound.Name(soundName(e)))?.play()
   }
 
   var tokens: NotchTheme { .scheme(statusColors) }

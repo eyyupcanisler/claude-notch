@@ -142,6 +142,10 @@ enum Motion {
   /// The band's power button arming into its red "Quit" pill and back: a small change on a
   /// click, so a strong ease-out under 300 ms (the curve of `rowHide`), from where it is.
   static let armQuit = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.18)
+  /// A tick box filling or emptying on a click (Quick settings' sound ticks): a color and
+  /// opacity change only, nothing moves or scales, so it also suits reduce motion. A strong
+  /// ease-out under 200 ms; a second click mid-way re-targets from where it is.
+  static let tick = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
   /// Reduce motion: crossfades only.
   static let crossfade = Animation.easeOut(duration: 0.16)
   /// Content leaving before the shape retracts.

@@ -372,7 +372,8 @@ struct NotchRootView: View {
       // The wings live in the band row: nothing is drawn below the band.
       Color.clear.frame(height: 0)
     case .expanded where ui.quickSettings && !surface.chooser:
-      QuickSettingsView(settings: settings, modules: modules, actions: actions)
+      QuickSettingsView(
+        settings: settings, modules: modules, actions: actions, bandHeight: g.toolbarHeight)
         .measuredHeight { actions.bodyHeight(g.displayID, .expanded, $0) }
         .transition(.opacity.animation(Motion.contentOut))
     case .expanded where surface.chooser:

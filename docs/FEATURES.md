@@ -164,9 +164,11 @@ long one: what each part does, the settings behind it, and how it works inside.
   quiet hours and a silent mode.
 - **Settings without leaving the notch.** ⚙ in the panel's top bar turns the panel into
   **Quick settings**: rows, status colors, open on hover, small mark only, the timer (on/off,
-  where it shows, the default Pomodoro), the six modules, silent mode and quiet hours, all live.
-  A line appears under a switch only when something needs you (calendar access, Spotify
-  permission, no weather city, plan usage not connected). **All settings…** opens the Settings
+  where it shows, the default Pomodoro), the six modules, Claude's sounds (one switch for all
+  four, and a tick for each of permission, question, done and error; ticking one plays it),
+  silent mode and quiet hours, all live. A line appears under a switch only when something
+  needs you (calendar access, Spotify permission, no weather city, plan usage not connected),
+  and under the Sound card when quiet hours or a Focus mute the sounds right now. **All settings…** opens the Settings
   window for setup (Claude Code connection, calendar source and Google sign-in, weather city,
   shortcuts, permissions, language, startup). In the window each setting is one short line; its
   longer explanation is behind the ⓘ beside it. While Quick settings are open nothing behind
