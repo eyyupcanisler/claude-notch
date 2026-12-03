@@ -96,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // agy (Antigravity CLI) chats: their status line snapshots, meters and CLI logs.
     router.agySnapshot = { AgyWatcher.snapshot(pid: $0) }
+    // POST /vpn (the VPN sender script): false (503) while the VPN module is off.
+    router.vpnReport = { [weak self] report in
+      self?.controller?.modules.vpn.receive(report) ?? false
+    }
     let agy = AgyWatcher(store: store, usage: controller.modules.usage)
     agyWatcher = agy
     agy.start()

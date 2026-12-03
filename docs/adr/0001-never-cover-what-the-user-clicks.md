@@ -30,7 +30,12 @@ it moves somewhere that can, or it waits.
 3. **Spotify's ears tuck into the notch while you work in an app (earlier).** The full ears
    (cover left, waveform right) show only on the desktop or in full screen; with an app in
    front only their edge peeks out of the notch, clear of its menus.
-4. **Only what is drawn takes clicks.** The panel window is wide, but its hit test
+4. **The VPN lock sits in the band right of the notch, like the timer's ear.** Its ear is the
+   notch's height and 22 pt wide, so nothing below the menu bar is covered. Like the timer's
+   ear on the same side, it does not tuck: a 7 pt tucked ear was tried and, on a real screen,
+   left half of the lock under the camera housing (where the screen has no pixels), so the
+   sign was cut in half.
+5. **Only what is drawn takes clicks.** The panel window is wide, but its hit test
    (`NotchSurface.hitRects`) is only the shapes on screen: the notch, the ears, the wings, the
    open panel. Never the empty menu bar beside them.
 

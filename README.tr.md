@@ -414,6 +414,36 @@ basılmadıkça hiçbir şey değişmez. Hyper için Caps Lock'u ⌃⌥⇧⌘ ya
   haftalık limiti izler; uyarılar ise yalnızca Ayarlar > Modüller > **Haftalık limit %80’e,
   sonra %95’e gelince uyar** açıksa (varsayılan: kapalı) haftalık limit için gelir.
 
+## VPN
+
+Varsayılan olarak açıktır (Ayarlar > Modüller > **Çentiğin yanında VPN durumu** ya da Hızlı
+ayarlar > **VPN**). Bir VPN bağlıyken çentiğin sağında küçük bir kilit durur; bu, her modda
+görünür. VPN bağlanınca, koptuğunda ya da bağlanamadığında kilit kısa bir hareket yapar;
+bağlanamayınca çentiğin yanında nedeniyle birlikte "VPN bağlanamadı" yazar. Bu anlar yalnızca
+Normal modda görünür (Sessiz ve Toplantı’da kilit kıpırdamaz) ve hiçbiri ses çıkarmaz. Hangi
+VPN olduğunu ve adresini görmek için paneli açıp kilide ya da panelin altındaki satıra
+tıklayın.
+
+Her VPN uygulamasıyla çalışır: ClaudeNotch macOS’un kendi ağ arayüzü olaylarını izler, ağ
+üzerinden hiçbir şey göndermez. Bir VPN betiği, arayüzlerin gösteremediğini (bağlanıyor,
+bağlanamadı ve nedeni, VPN’in adı) tek satırla bildirebilir; çentik bildirimi almadıysa
+(uygulama çalışmıyor ya da VPN modülü kapalı) kendi bildirimine geçer:
+
+```sh
+~/Library/Application\ Support/ClaudeNotch/claude-notch-vpn.sh connected "Work VPN" \
+  || osascript -e 'display notification "Bağlandı" with title "Work VPN"'
+```
+
+Durumlar `connecting`, `connected`, `failed` (üçüncü bağımsız değişken olarak isteğe bağlı bir
+neden) ve `disconnected`’dır. Betik yalnızca çentik bildirimi aldıysa 0 ile çıkar (1: uygulama
+çalışmıyor ya da VPN modülü kapalı; 2: hatalı bağımsız değişkenler) ve hiçbir şey yazdırmaz.
+Sessiz ve Toplantı’da çentik bildirimi alır ama onu yalnızca panel gösterir; orada görünür bir
+uyarı isteyen betik kendi uyarısını gösterir. Uygulama betiği kurulurken ve her açılışta,
+Claude Code bağlı olsun ya da olmasın, Application Support’a (yukarıdaki yol) koyar;
+`install.sh --uninstall` onu kaldırır. Bir kopyası da uygulamanın içindedir
+(`ClaudeNotch.app/Contents/Resources/`). Ayrıntılar:
+[docs/FEATURES.md](docs/FEATURES.md#vpn).
+
 ## Normal, Sessiz, Toplantı: Rahatsız Etme ve aramalar
 
 ClaudeNotch’un sizi ne kadar bölebileceği üç moddan biridir; Hızlı ayarlar’da (**Ses > Mod**),

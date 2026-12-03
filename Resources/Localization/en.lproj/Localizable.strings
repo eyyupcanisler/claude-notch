@@ -631,3 +631,14 @@
 "Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring." = "Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring.";
 "The camera is off now: Meeting ends within 30 s." = "The camera is off now: Meeting ends within 30 s.";
 "The microphone is off now: Quiet ends within 30 s." = "The microphone is off now: Quiet ends within 30 s.";
+
+"VPN" = "VPN";
+"VPN connected" = "VPN connected";
+"since %@" = "since %@";
+"VPN connecting…" = "VPN connecting…";
+"VPN didn't connect" = "VPN didn't connect";
+"VPN dropped at %@" = "VPN dropped at %@";
+"no reason given" = "no reason given";
+"VPN state beside the notch" = "VPN state beside the notch";
+"A small lock beside the notch while a VPN is connected, and a short look when it connects, drops or fails. Works with any VPN app; nothing is sent over the network. Click the lock in the panel to see which VPN." = "A small lock beside the notch while a VPN is connected, and a short look when it connects, drops or fails. Works with any VPN app; nothing is sent over the network. Click the lock in the panel to see which VPN.";
+"Show which VPN" = "Show which VPN";

@@ -11,6 +11,9 @@ import Observation
 /// - the status line: plan usage and context left reach the app only through it, so the
 ///   bundled `install-statusline.sh` makes the notch's status line bridge the command; the
 ///   status line the user had keeps running behind it, unchanged.
+/// The VPN sender (`claude-notch-vpn.sh`, for a VPN app's own scripts) has nothing to do with
+/// Claude Code: it is copied to the same folder at every launch, hooks or not, and leaves with
+/// the app (`install.sh --uninstall`).
 @MainActor
 @Observable
 final class HookInstaller {
@@ -31,6 +34,8 @@ final class HookInstaller {
     .appendingPathComponent("Library/Application Support/ClaudeNotch", isDirectory: true)
   static var hookCopy: URL { folder.appendingPathComponent("claude-notch-hook.sh") }
   static var statusLineCopy: URL { folder.appendingPathComponent(StatusLineLink.bridgeName) }
+  /// The VPN sender: `claude-notch-vpn.sh <state> [name] [reason]` (POST /vpn).
+  static var vpnSenderCopy: URL { folder.appendingPathComponent("claude-notch-vpn.sh") }
   static var settings: URL {
     FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
   }
@@ -45,6 +50,9 @@ final class HookInstaller {
   }
   private static var bundledStatusLineInstaller: URL? {
     Bundle.main.url(forResource: "install-statusline", withExtension: "sh")
+  }
+  private static var bundledVPNSender: URL? {
+    Bundle.main.url(forResource: "claude-notch-vpn", withExtension: "sh")
   }
 
   init() {
@@ -86,21 +94,31 @@ final class HookInstaller {
   /// Installed bridge copies are replaced by this version's (app updates bring their fixes).
   /// Runs at every launch (AppDelegate) and again when Settings opens, so a fixed bridge reaches
   /// Claude Code without the user opening Settings first. Does nothing for a bridge that is
-  /// not installed.
+  /// not installed. The VPN sender is always put there (`installVPNSender`).
   static func refreshCopy() {
-    if FileManager.default.fileExists(atPath: hookCopy.path), let src = bundledHook {
+    let fm = FileManager.default
+    if fm.fileExists(atPath: hookCopy.path), let src = bundledHook {
       copy(src, to: hookCopy)
     }
-    if FileManager.default.fileExists(atPath: statusLineCopy.path), let src = bundledStatusLine {
+    if fm.fileExists(atPath: statusLineCopy.path), let src = bundledStatusLine {
       copy(src, to: statusLineCopy)
     }
+    installVPNSender(from: bundledVPNSender, to: vpnSenderCopy)
+  }
+
+  /// The VPN sender at `dest`, this version's, executable (0755): VPN scripts call it at that
+  /// fixed path whether or not Claude Code is connected. Nothing without a bundled copy (a
+  /// build run outside the app bundle).
+  static func installVPNSender(from src: URL?, to dest: URL) {
+    guard let src else { return }
+    copy(src, to: dest)
   }
 
   /// Replaces `dest` atomically: the status line runs the bridge many times a minute, and a
   /// half-copied script must never run.
   private static func copy(_ src: URL, to dest: URL) {
     let fm = FileManager.default
-    try? fm.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+    try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
     let tmp = dest.deletingLastPathComponent()
       .appendingPathComponent(".\(dest.lastPathComponent).\(UUID().uuidString.prefix(8))")
     guard (try? fm.copyItem(at: src, to: tmp)) != nil else { return }

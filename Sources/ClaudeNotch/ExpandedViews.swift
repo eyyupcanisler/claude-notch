@@ -292,6 +292,9 @@ struct ExpandedBody: View {
   let actions: NotchActions
   /// Height of the black band above (notch height).
   let bandHeight: CGFloat
+  /// The VPN footer line shows under the rows: the bottom padding makes room for it and the
+  /// clasp (`VPNPanelLook.bodyBottom`).
+  var vpnFooter = false
   @State private var topHeight: CGFloat = 0
   /// Height of the module tiles under the rows (0 when none show).
   @State private var stripHeight: CGFloat = 0
@@ -346,7 +349,11 @@ struct ExpandedBody: View {
     let hidden = hiddenHeight > 0 ? hiddenHeight + Self.spacing : 0
     return max(
       44,
-      body - topHeight - strip - hidden - Self.spacing - Self.topPadding - Self.bottomPadding)
+      body - topHeight - strip - hidden - Self.spacing - Self.topPadding - bottomPadding)
+  }
+
+  private var bottomPadding: CGFloat {
+    vpnFooter ? VPNPanelLook.bodyBottom : Self.bottomPadding
   }
 
   var body: some View {
@@ -449,7 +456,7 @@ struct ExpandedBody: View {
     }
     .padding(.horizontal, 10)
     .padding(.top, Self.topPadding)
-    .padding(.bottom, Self.bottomPadding)
+    .padding(.bottom, bottomPadding)
     .dropDestination(for: URL.self) { urls, _ in
       guard settings.shelfEnabled else { return false }
       modules.shelf.addFiles(urls)

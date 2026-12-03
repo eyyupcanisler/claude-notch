@@ -22,6 +22,9 @@ struct WingText: Equatable {
   var cardID: String?
   /// A risky permission: the right wing keeps room for the hold ring.
   var holdRing = false
+  /// Width of the glyph before the left text: the dot, or the VPN lock for a VPN note. The
+  /// wing is measured with it, so the text is never cut by the glyph.
+  var lead: CGFloat = WingText.dot
 
   static let leftSize: CGFloat = 12
   static let rightSize: CGFloat = 11
@@ -80,10 +83,17 @@ struct WingText: Equatable {
       let left = store.sessions[sid].map { who($0, store: store, compose) } ?? compose(name(sid))
       return WingText(left: left, right: line(store.sessions[sid]?.status.detail))
     case .module:
-      guard let note = item.module else { return nil }
-      let value = note.digits.map { d in note.unit.map { "\(d) \($0)" } ?? d }
-      return WingText(left: note.title, right: note.subtitle ?? value)
+      return item.module.map { Self.module($0) }
     }
+  }
+
+  /// The long text of a module note: its title, then its subtitle (or its value). A VPN note
+  /// leads with the lock, not the dot.
+  static func module(_ note: ModuleNote) -> WingText {
+    let value = note.digits.map { d in note.unit.map { "\(d) \($0)" } ?? d }
+    return WingText(
+      left: note.title, right: note.subtitle ?? value,
+      lead: note.source == .vpn ? LockGeometry.width : dot)
   }
 
   /// The long text of a permission request: who wants to run / use what, and its one line.
@@ -127,9 +137,9 @@ struct WingText: Equatable {
     contentWidths.right + 2 * WingMetrics.padding <= side(g)
   }
 
-  /// Widths of the left and right content (text plus the dot / ring), without padding.
+  /// Widths of the left and right content (text plus the lead glyph / ring), without padding.
   var contentWidths: (left: CGFloat, right: CGFloat) {
-    let left = Self.measure(left, Self.leftFont) + Self.dot + Self.gap
+    let left = Self.measure(left, Self.leftFont) + lead + Self.gap
     var right = right.map {
       Self.measure(
         $0,
@@ -233,7 +243,15 @@ struct WingsView: View {
   /// the shape reveals it as the wings grow and clips it as they shrink, nothing re-wraps.
   private func leftLong(_ t: WingText, tint: Color) -> some View {
     HStack(spacing: WingText.gap) {
-      Circle().fill(tint).frame(width: WingText.dot, height: WingText.dot)
+      if display.item?.module?.source == .vpn {
+        // A failed VPN connect: the red lock with "!" (as the ear shows it), still. Its width
+        // is the text's `lead`, which the wing was measured with.
+        Color.clear
+          .frame(width: t.lead, height: LockGeometry.height)
+          .overlay { PadlockGlyph(pose: .alert) }
+      } else {
+        Circle().fill(tint).frame(width: t.lead, height: WingText.dot)
+      }
       Text(t.left)
         .font(.system(size: WingText.leftSize, weight: .semibold))
         .foregroundStyle(theme.ink)
@@ -326,6 +344,8 @@ struct WingsView: View {
     case .weather: return Color(hex: 0x56CFE3)
     case .claude: return theme.needs
     case .usage: return (note.digits.flatMap(Int.init) ?? 0) >= 95 ? theme.error : theme.needs
+    // Only a failed connect makes a VPN note: the palette's error colour.
+    case .vpn: return theme.error
     }
   }
 }

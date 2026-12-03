@@ -76,10 +76,40 @@ This removes the app, the hooks and the status line bridge, and puts your old st
   your browser tabs stay free), calendar reminders with a Join button, Spotify,
   clipboard shelf, weather, quiet hours, and Normal / Quiet / Meeting modes that follow Do Not
   Disturb and your calls (microphone or camera in use) by themselves.
+- **VPN state:** a small lock beside the notch while any VPN is connected, and a short look
+  when it connects, drops or fails (see [VPN](#vpn) below).
 
 The app speaks English and Turkish: it follows your Mac's language (Settings → General →
 Language changes it). Every feature in detail, with its settings:
 [docs/FEATURES.md](docs/FEATURES.md).
+
+## VPN
+
+On by default (Settings → Modules → *VPN state beside the notch*, or Quick settings → *VPN*).
+While a VPN is connected, a small lock sits right of the notch, in every mode. When the VPN
+connects, drops or fails, the lock plays a short animation, and a failed connect says "VPN
+didn't connect" with its reason beside the notch; these moments show in Normal only (Quiet and
+Meeting stay still, and nothing ever makes a sound). Open the panel and click the lock or the
+line under the panel to see which VPN it is and its address.
+
+It works with any VPN app: ClaudeNotch watches macOS's own network-interface events and sends
+nothing over the network. A VPN script can also report what the interfaces cannot show
+(connecting, a failure and its reason, the VPN's name) with one line, and fall back to its own
+banner when the notch did not take it (the app is not running, or the VPN module is off):
+
+```sh
+~/Library/Application\ Support/ClaudeNotch/claude-notch-vpn.sh connected "Work VPN" \
+  || osascript -e 'display notification "Connected" with title "Work VPN"'
+```
+
+The states are `connecting`, `connected`, `failed` (with an optional reason as the third
+argument) and `disconnected`. The script exits 0 only when the notch took the report (1: the
+app is not running or the VPN module is off; 2: bad arguments) and prints nothing. In Quiet and
+Meeting the notch takes the report but only its panel shows it, so a script that needs a
+visible alert there shows its own. The app puts the script in Application Support (the path
+above) when it is installed and at every launch, whether or not Claude Code is connected, and
+`install.sh --uninstall` removes it; a copy also travels inside the app
+(`ClaudeNotch.app/Contents/Resources/`). Details: [docs/FEATURES.md](docs/FEATURES.md#vpn).
 
 ## Terminals
 

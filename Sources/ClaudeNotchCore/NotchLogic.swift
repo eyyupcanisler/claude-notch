@@ -317,6 +317,8 @@ public struct ModuleNote: Sendable, Equatable {
     case weather
     case usage
     case claude
+    /// A VPN connect that failed (`VPNMoment.note`).
+    case vpn
   }
 
   public var source: Source

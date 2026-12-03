@@ -170,6 +170,10 @@ struct QuickSettingsView: View {
             warning: true)
         }
       }
+      QuickSwitch(
+        title: loc("VPN"),
+        info: loc("A small lock beside the notch while a VPN is connected, and a short look when it connects, drops or fails. Works with any VPN app; nothing is sent over the network. Click the lock in the panel to see which VPN."),
+        isOn: $settings.vpnEnabled)
       Group {
         QuickSwitch(
           title: loc("Weather"),

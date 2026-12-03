@@ -37,6 +37,10 @@ struct NotchTheme: Sendable {
   static let alarm = Color(hex: 0xB392F0)
   /// Text and icons on the violet alarm ear.
   static let alarmInk = Color(hex: 0x0B0B0C, opacity: 0.88)
+  /// VPN up (the lock ear, the panel's rim, glow, clasp and footer): jade, used by no other
+  /// signal. It stays clear of Spotify's green, the weather cyan and the ink, also under
+  /// colour-blind simulation. A failed connect uses `error`, not this.
+  static let vpnJade = Color(hex: 0x30D5B0)
   static let bandInk = Color.white
   static let bandSecondary = Color.white.opacity(0.62)
   /// Text or a glyph on a solid status fill (chips, capsules, the picked option number): black,

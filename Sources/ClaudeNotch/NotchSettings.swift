@@ -350,6 +350,11 @@ final class NotchSettings {
   var weatherEnabled: Bool {
     didSet { defaults.set(weatherEnabled, forKey: "module.weather") }
   }
+  /// VPN state beside the notch and in the panel. On by default: it only watches the Mac's
+  /// own network interfaces (`VPNModule`).
+  var vpnEnabled: Bool {
+    didSet { defaults.set(vpnEnabled, forKey: VPNModule.defaultsKey) }
+  }
   /// Clipboard history + dropped files. Off by default (it reads the clipboard).
   var shelfEnabled: Bool {
     didSet { defaults.set(shelfEnabled, forKey: "module.shelf") }
@@ -466,6 +471,7 @@ final class NotchSettings {
       ShelfPinsOnOff.deletesPins(stored: defaults.object(forKey: ShelfPinsOnOff.defaultsKey))
     weatherEnabled = defaults.bool(forKey: "module.weather")
     usageEnabled = defaults.object(forKey: "module.usage") as? Bool ?? true
+    vpnEnabled = VPNModule.enabled(stored: defaults.object(forKey: VPNModule.defaultsKey))
   }
 
   /// A stored decision chord that is no longer allowed (see `KeyCombo.error(for:)`) falls back

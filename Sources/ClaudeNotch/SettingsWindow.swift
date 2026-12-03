@@ -308,6 +308,12 @@ struct SettingsView: View {
               .font(.caption).foregroundStyle(.orange)
               .fixedSize(horizontal: false, vertical: true)
           }
+          Toggle(isOn: $settings.vpnEnabled) {
+            HStack(spacing: 4) {
+              Text("VPN state beside the notch")
+              InfoButton(loc("A small lock beside the notch while a VPN is connected, and a short look when it connects, drops or fails. Works with any VPN app; nothing is sent over the network. Click the lock in the panel to see which VPN."))
+            }
+          }
           Toggle(isOn: $settings.weatherEnabled) {
             HStack(spacing: 4) {
               Text("Show the weather")

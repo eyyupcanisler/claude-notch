@@ -19,6 +19,9 @@ public final class RequestRouter {
   public var questionMode: @MainActor () -> QuestionMode = { QuestionMode.fallback }
   /// The status line snapshot of an agy process (by pid), read on every /agy/event request.
   public var agySnapshot: (@MainActor (Int32) -> AgyStatusSnapshot?)?
+  /// A validated POST /vpn report (`VPNReport`); returns whether the app took it (false: the
+  /// VPN module is off). nil answers every report 503, so the sender falls back.
+  public var vpnReport: (@MainActor (VPNReport) -> Bool)?
 
   /// `/debug/*` routes can approve requests and expose commands: off unless opted in
   /// (`CLAUDE_NOTCH_DEBUG=1` at launch).
@@ -49,6 +52,13 @@ public final class RequestRouter {
       let ok = store.handleAgyEvent(
         req.body, context: context, event: req.header("x-agy-event"), snapshot: snapshot)
       responder.respond(status: ok ? 200 : 400)
+    case ("POST", "/vpn"):
+      // The sender script: a report the module shows, or 503 when it is off (no handler).
+      guard let report = VPNReport.parse(req.body) else {
+        responder.respond(status: 400)
+        return
+      }
+      responder.respond(status: vpnReport?(report) == true ? 200 : 503)
     case ("POST", "/permission"):
       guard let event = HookEvent.parse(req.body), event.toolName != nil else {
         responder.respond(status: 400)

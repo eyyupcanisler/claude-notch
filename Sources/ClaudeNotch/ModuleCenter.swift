@@ -66,6 +66,17 @@ final class ModuleCenter {
   let weather = WeatherModule()
   let usage = UsageModule()
   let google = GoogleCalendarModule()
+  /// VPN state: the lock ear, the panel's footer and clasp (`VPNMonitor`).
+  let vpn = VPNMonitor()
+
+  /// What the VPN lock ear right of the notch shows now (nil: no ear). The steady lock in every
+  /// mode, the moments' looks in Normal only (`VPNEar.look`).
+  var vpnEarLook: VPNEarLook? { VPNEar.look(vpn.status, mode: settings.mode, at: vpn.now) }
+
+  /// The open panel's VPN footer line now (nil: none), as `VPNFooter.make` builds it.
+  func vpnFooter(revealed: Bool) -> VPNFooter? {
+    VPNFooter.make(vpn.status, revealed: revealed, at: vpn.now)
+  }
 
   /// Ears beside the notch while the panel is closed: Spotify is playing.
   var earsVisible: Bool { settings.spotifyEnabled && spotify.isPlaying }
@@ -80,6 +91,8 @@ final class ModuleCenter {
   init(settings: NotchSettings) {
     self.settings = settings
     timer = FocusTimer(duration: TimeInterval(settings.timerMinutes * 60))
+    vpn.alertMode = { [settings] in settings.mode }
+    vpn.onMoment = { [weak self] moment in self?.vpnMoment(moment) }
     apply()
     track()
   }
@@ -98,6 +111,7 @@ final class ModuleCenter {
       _ = settings.shelfDeletePinsWhenOff
       _ = settings.weatherEnabled
       _ = settings.usageEnabled
+      _ = settings.vpnEnabled
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.apply()
@@ -113,6 +127,7 @@ final class ModuleCenter {
     shelf.setEnabled(settings.shelfEnabled)
     weather.setEnabled(settings.weatherEnabled)
     usage.setEnabled(settings.usageEnabled)
+    vpn.setEnabled(settings.vpnEnabled)
     if usage.onNote == nil {
       usage.onNote = { [weak self] note in self?.onNote?(note) }
     }
@@ -572,6 +587,26 @@ final class ModuleCenter {
         source: .shelf, id: "shelf:\(item.id)", title: loc("Added to the shelf"),
         subtitle: loc("Image · \(String(w))×\(String(h))"), validUntil: Date().addingTimeInterval(10)))
   }
+
+  // MARK: - VPN
+
+  /// A VPN moment that plays (Normal only; `VPNMonitor` drops the others). A failure also
+  /// gets a wing note, after the shake has had its time; it is dropped when the failure is
+  /// already over by then, and by the controller while the panel is open or outside Normal.
+  /// No sound for any VPN moment.
+  private func vpnMoment(_ moment: VPNMoment) {
+    guard let note = moment.note(at: Date()) else { return }
+    vpnNoteTask?.cancel()
+    vpnNoteTask = Task { [weak self] in
+      try? await Task.sleep(for: Self.vpnNoteDelay)
+      guard !Task.isCancelled, let self, case .failed = self.vpn.status.phase else { return }
+      self.onNote?(note)
+    }
+  }
+
+  @ObservationIgnored private var vpnNoteTask: Task<Void, Never>?
+  /// The failed shake runs first; its wing note follows.
+  static let vpnNoteDelay: Duration = .milliseconds(700)
 
   // MARK: - Battery
 

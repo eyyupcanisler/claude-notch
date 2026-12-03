@@ -230,6 +230,13 @@ main() {
   # --- Connect Claude Code (what Settings > General > Connect does)
   mkdir -p "$SUPPORT" && chmod 700 "$SUPPORT"
   local RES="$DEST/Contents/Resources"
+  # The VPN sender (a VPN app's script calls it at this fixed path) comes with the app, hooks
+  # or not; the app also puts it back at every launch.
+  if [ -f "$RES/claude-notch-vpn.sh" ]; then
+    cp "$RES/claude-notch-vpn.sh" "$SUPPORT/claude-notch-vpn.sh.tmp.$$" \
+      && chmod 755 "$SUPPORT/claude-notch-vpn.sh.tmp.$$" \
+      && mv -f "$SUPPORT/claude-notch-vpn.sh.tmp.$$" "$SUPPORT/claude-notch-vpn.sh"
+  fi
   if [ -n "$HOOKS" ]; then
     step "Claude Code'a bağlanıyor: kancalar" "Connecting Claude Code: hooks"
     cp "$RES/claude-notch-hook.sh" "$SUPPORT/claude-notch-hook.sh.tmp.$$" \

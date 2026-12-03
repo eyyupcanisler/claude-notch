@@ -150,6 +150,7 @@ public enum HTTPResponse {
     case 400: reason = "Bad Request"
     case 404: reason = "Not Found"
     case 413: reason = "Payload Too Large"
+    case 503: reason = "Service Unavailable"
     default: reason = "Status"
     }
     var head = "HTTP/1.1 \(status) \(reason)\r\n"

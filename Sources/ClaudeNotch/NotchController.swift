@@ -105,6 +105,11 @@ final class NotchController {
       guard let self else { return false }
       return self.expandedID != nil && !self.panelCovered
     }
+    // Likewise a VPN failure: the open list's footer says it at once.
+    modules.vpn.panelShowsFooter = { [weak self] in
+      guard let self else { return false }
+      return self.expandedID != nil && !self.panelCovered
+    }
     modules.usage.onContextLow = { [weak self] sid, left in
       guard let self else { return }
       let name = self.store.sessions[sid].map { self.store.displayName(for: $0) } ?? loc("Session")
@@ -496,8 +501,10 @@ final class NotchController {
     }
     if opening {
       expandedID = id
-      // Opening the notch (any way) is seeing a waiting timer alarm.
+      // Opening the notch (any way) is seeing a waiting timer alarm, and a VPN failure (its
+      // red lock goes; the panel's footer still says it).
       modules.acknowledgeTimerAlarm()
+      modules.vpn.markSeen()
       wings.clearAll()
       freezeOrder()
       onExpand?()
@@ -555,6 +562,7 @@ final class NotchController {
     ui.draggingRowID = nil
     ui.moreCardID = nil
     ui.shelfOpen = false
+    ui.vpnRevealed = false
     for s in surfaces.values { s.intent.reset() }
     if wasKey { restoreFocus() }
     refresh()
@@ -661,9 +669,12 @@ final class NotchController {
         ? modules.roundEar(
           on: g0, reach: s.state.mode == .peek ? s.state.wingSide : 0, spotifyLeft: spotifyLeft)
         : 0
+      let vpnEar = vpnEarWidth(on: g0, live: live)
+      let clasp = vpnClasp(on: s)
       let rects = s.hitRects(
         hasSessions: live, pill: pill, ears: ears && (g0.hasNotch || live),
-        fullEars: modules.earsFull || !g0.hasNotch, timerEar: timerEar, roundEar: roundEar)
+        fullEars: modules.earsFull || !g0.hasNotch, timerEar: timerEar, roundEar: roundEar,
+        vpnEar: vpnEar, vpnClasp: clasp)
       if let start = s.pointerAtAppear, hypot(p.x - start.x, p.y - start.y) > 2 {
         s.pointerAtAppear = nil
       }
@@ -686,13 +697,15 @@ final class NotchController {
         let fired = s.intent.update(
           point: p, at: now, minX: notchMinX, maxX: notchMaxX, top: top, bottom: top - depth)
         let primed = s.intent.dwellStart != nil
-          && s.isLive(hasSessions: live, pill: pill, timerEar: timerEar)
+          && s.isLive(hasSessions: live, pill: pill, timerEar: timerEar, vpnEar: vpnEar)
         if s.state.primed != primed {
           withAnimation(Motion.reduce ? nil : Motion.prime) { s.state.primed = primed }
         }
         // Open-on-hover off: the dwell still primes the swell (the notch is clickable) but
         // never opens the panel; the intent is left as is, so the swell holds while it rests.
-        if fired, settings.openOnHover, s.isLive(hasSessions: live, pill: pill, timerEar: timerEar) {
+        if fired, settings.openOnHover,
+          s.isLive(hasSessions: live, pill: pill, timerEar: timerEar, vpnEar: vpnEar)
+        {
           s.intent.reset()
           expand(s.displayID, reason: .hover)
           return
@@ -717,7 +730,8 @@ final class NotchController {
         }
         if s.intent.dwellStart != nil || s.intent.recheckPending { scheduleDwellCheck() }
       case .expanded:
-        let near = s.boundingRect(hasSessions: live).insetBy(dx: -6, dy: -6).contains(p)
+        let near = s.boundingRect(hasSessions: live, vpnClasp: clasp)
+          .insetBy(dx: -6, dy: -6).contains(p)
         // Freeze the list while the pointer is over it; a pinned panel the pointer left
         // follows the live order again.
         // The pointer reached a panel a shortcut opened: from now on it closes like any other.
@@ -746,6 +760,20 @@ final class NotchController {
       }
     }
     updatePollTimer()
+  }
+
+  /// Width of the VPN lock's ear beside the notch on `g` (0: none), as `NotchRootView` draws it:
+  /// a look to show (`ModuleCenter.vpnEarLook`), a menu bar to sit in, and a notch or a pill;
+  /// never tucked (`VPNLockEar`).
+  private func vpnEarWidth(on g: NotchGeometry, live: Bool) -> CGFloat {
+    guard g.hasNotch || live, g.bandHeight > 0, modules.vpnEarLook != nil else { return 0 }
+    return VPNLockEar.width
+  }
+
+  /// The open panel on `s` shows the VPN clasp below its edge (the list, with a VPN footer).
+  private func vpnClasp(on s: NotchSurface) -> Bool {
+    s.state.mode == .expanded && !ui.quickSettings && !s.state.chooser
+      && modules.vpnFooter(revealed: false) != nil
   }
 
   private func scheduleDwellCheck() {
@@ -2210,7 +2238,10 @@ final class NotchController {
     let notch = TopEdgeRect.hanging(minX: cx - g.notchWidth / 2, width: g.notchWidth, top: top, depth: depth)
     switch s.state.mode {
     case .collapsed:
-      guard notch.contains(p), s.isLive(hasSessions: live, pill: pill, timerEar: modules.timerEar(on: g))
+      guard notch.contains(p),
+        s.isLive(
+          hasSessions: live, pill: pill, timerEar: modules.timerEar(on: g),
+          vpnEar: vpnEarWidth(on: g, live: live))
       else { return false }
       expand(s.displayID, reason: .click)
       return true
@@ -2241,6 +2272,45 @@ final class NotchController {
   }
 
   // MARK: - Debug
+
+  /// `/debug/state` `ui.vpn`: the module, its phase and what the ear shows now.
+  private func debugVPN() -> JSONValue {
+    let vpn = modules.vpn
+    let status = vpn.status
+    let phase: String
+    switch status.phase {
+    case .off: phase = "off"
+    case .connecting: phase = "connecting"
+    case .connected: phase = "connected"
+    case .dropped: phase = "dropped"
+    case .failed: phase = "failed"
+    }
+    let ear: String? = VPNEar.look(status, mode: settings.mode, at: Date()).map {
+      switch $0 {
+      case .locked: return "locked"
+      case .connecting(let looping): return looping ? "connecting" : "connecting_rest"
+      case .dropped: return "dropped"
+      case .alert: return "alert"
+      }
+    }
+    let oneShot: JSONValue = vpn.oneShot.map { shot in
+      let moment: String
+      switch shot.moment {
+      case .connecting: moment = "connecting"
+      case .connected: moment = "connected"
+      case .dropped: moment = "dropped"
+      case .failed: moment = "failed"
+      }
+      return .object(["moment": .string(moment), "id": .int(shot.id)])
+    } ?? .null
+    return .object([
+      "enabled": .bool(vpn.enabled), "phase": .string(phase),
+      "ear": ear.map { .string($0) } ?? .null,
+      "interface": status.interface.map { .string($0) } ?? .null,
+      "failed_seen": .bool(status.failedSeen), "revealed": .bool(ui.vpnRevealed),
+      "one_shot": oneShot,
+    ])
+  }
 
   func debugUIState() -> JSONValue {
     let live = hasSessions
@@ -2311,6 +2381,7 @@ final class NotchController {
         "raw_camera": callWatcher.map { .bool($0.raw.camera) } ?? .null,
       ]),
       "module_notes": .object(debugNotesFired.mapValues { .int($0) }),
+      "vpn": debugVPN(),
       "display_mode": .string(settings.displayMode.rawValue),
       "density": .string(settings.density.rawValue), "pinned": .bool(ui.pinned),
       "key_mode": .bool(ui.keyMode),
@@ -2511,6 +2582,8 @@ final class NotchController {
       settings.displayMode = v
     }
     if let p = json["pin"], case .bool(let b) = p { ui.pinned = b }
+    // Debug: the VPN clasp/footer click ("which VPN"), for snapshots and e2e.
+    if case .bool(let b)? = json["vpn_reveal"] { ui.vpnRevealed = b }
     // {"hide": "<session id>"} / {"unhide_all": true}: the row's hide button and "Show all".
     if let id = json["hide"]?.stringValue { store.hide(sessionID: id) }
     if json["unhide_all"] == .bool(true) { store.unhideAll() }

@@ -25,6 +25,9 @@ final class NotchUIState {
   /// The clipboard shelf in the panel is open (its chips show); folded to one line otherwise.
   /// Folds again whenever the panel closes (`collapse`).
   var shelfOpen = false
+  /// The open panel shows which VPN it is (name, address): a click on the VPN clasp or the
+  /// VPN footer toggles it. Hidden again whenever the panel closes (`collapse`).
+  var vpnRevealed = false
   /// The panel is key (opened with the hotkey): keyboard shortcuts apply.
   var keyMode = false
   /// The open panel is the Pomodoro chooser (⌃⌥P with no timer going): a small card under the

@@ -165,7 +165,7 @@ long one: what each part does, the settings behind it, and how it works inside.
   quiet hours and three modes: Normal, Quiet and Meeting (see below).
 - **Settings without leaving the notch.** ⚙ in the panel's top bar turns the panel into
   **Quick settings**: rows, status colors, open on hover, small mark only, the timer (on/off,
-  where it shows, the default Pomodoro), the six modules, Claude's sounds (one switch for all
+  where it shows, the default Pomodoro), the seven modules, Claude's sounds (one switch for all
   four, and a tick for each of permission, question, done and error; ticking one plays it),
   the mode (Normal, Quiet, Meeting) with a grey line saying why it is what it is, quiet hours,
   and an **Automatic** card (*Do Not Disturb means* Quiet or Meeting; *Detect calls*), all
@@ -275,6 +275,82 @@ off / unknown, `file_readable`, `file_error` (why it can't be read), `shortcuts`
 the mode under `ui.mode` (`chosen`, `now`, `reason`, `floor`, `microphone`, `camera`, and what
 macOS said before the 30 s hold as `raw_microphone`, `raw_camera`).
 
+## VPN
+
+Settings → *Modules → VPN state beside the notch* and Quick settings → *VPN* (one stored value,
+`module.vpn`; on by default). It works with any VPN app, and it can be told more by a VPN
+script.
+
+**What shows.**
+
+- **Steadily connected:** a small closed jade lock right of the notch (beside Spotify's right
+  ear when that shows, inside the timer's ear), in Normal, Quiet and Meeting alike. A VPN that
+  is already up when the app starts just shows; no animation. Like the timer's ear on the same
+  side, the lock's ear (22 pt) never tucks: a thinner ear would cut the lock in half under the
+  camera housing.
+- **Four moments**, in **Normal only** (the rule module notes follow; in Quiet and Meeting the
+  state still changes, but nothing moves). None makes a sound.
+  - *Connecting* (a script said so): an open lock that loops while the reconnect runs (it rests
+    after 60 s without news; after 3 minutes without news the connect is over, and the lock
+    follows the interfaces again).
+  - *Connected*: the lock clicks shut, once.
+  - *Dropped*: the seal breaks, the lock sags, and after 3 s it leaves.
+  - *Failed* (a script said so): the lock turns red with "!" and shakes; then the wings say
+    "VPN didn't connect" with the reason, or "no reason given". The red lock stays until you
+    open the panel (or right away, if the panel was open) or the VPN does something new; with
+    a tunnel still up, the steady lock then comes back.
+- **The panel** always shows the state, in every mode: a line under it, "VPN connected · since
+  09:41", "VPN connecting… · 0:12", "VPN didn't connect · <reason> · 09:41" or "VPN dropped at
+  09:41" (for 10 minutes). The label is just "VPN": click the lock hanging on the panel's
+  bottom edge, or the line, to add which VPN it is and its address ("· Work VPN · 10.8.0.6");
+  it hides again when the panel closes. Clicks only show information: the app never runs a
+  command.
+
+The name is the one a script sent, else the name of the macOS network service on that
+interface (VPN apps that register one, such as Tailscale, WireGuard or Cisco, appear with their
+own name), else the interface ("utun4").
+
+**How it knows.** The app watches SystemConfiguration's interface events
+(`State:/Network/Interface/…/IPv4`, `…/IPv6`, `State:/Network/Global/IPv4`) and on each one
+re-reads the interfaces with `getifaddrs`. A VPN is connected when an interface named `utun…`,
+`ipsec…`, `ppp…`, `tun…` or `tap…` is up and running and has an IPv4 address or a
+non-link-local IPv6 address (macOS's own `utun` interfaces carry only `fe80::` addresses and
+never count). A tunnel counts after 400 ms; a drop and return within 2 s is no change, so a
+short flap shows nothing. Nothing is polled and nothing is sent over the network: the only
+timer is the one wake that ends such a wait.
+
+**The sender** tells the notch what the interfaces cannot show:
+
+```
+claude-notch-vpn.sh <connecting|connected|failed|disconnected> [name] [reason]
+```
+
+It lives in `~/Library/Application Support/ClaudeNotch/` (put there when the app is installed
+and at every launch, whether or not Claude Code is connected; `install.sh --uninstall` removes
+it) and inside the app at `ClaudeNotch.app/Contents/Resources/`. It posts one JSON
+report to the app's socket (`POST /vpn`), prints nothing and never evaluates its arguments; the
+name is cut to 40 characters, the reason to 80, and control characters become spaces (the app
+checks the same again, caps stacked accent marks, and refuses anything else). Exit codes: **0**
+the notch took it (in Quiet and Meeting only the panel shows it); **1** it did not (the app is
+not running, the VPN module is off, the report was refused); **2** bad arguments, also with
+`HOME` unset. Interfaces decide up and down; a script's *connected* is trusted until the
+interfaces next change, its *disconnected* for the 10 minutes the drop shows (a tunnel the
+interfaces still see, such as another VPN, then brings the lock back), and its *connecting*
+and *failed* add the moments. A *disconnected* during a connect that never got up just ends it,
+with no "dropped". A reconnect script can fall back to its own banner when the notch did not
+take the report; that fallback is the script's own business:
+
+```sh
+claude-notch-vpn.sh connecting "Work VPN"
+if ! reconnect-my-vpn; then
+  claude-notch-vpn.sh failed "Work VPN" "login rejected" \
+    || osascript -e 'display notification "Login rejected" with title "Work VPN"'
+fi
+```
+
+With `CLAUDE_NOTCH_DEBUG=1`, `/debug/state` shows the module under `ui.vpn` (`enabled`,
+`phase`, `ear`, `interface`, `failed_seen`, `revealed`, `one_shot`).
+
 ## Google Calendar (optional)
 
 ClaudeNotch can read Google Calendar directly with **your own** OAuth client (read-only):
@@ -287,7 +363,7 @@ Your client and tokens stay on your Mac in a `0600` file; nothing is sent anywhe
 
 Everything runs locally. ClaudeNotch talks to Claude Code through a local socket and to the
 network only for the modules you turn on (weather from Open-Meteo, Google Calendar, Spotify
-artwork). The clipboard shelf never keeps items marked concealed by password managers.
+artwork). The VPN module only watches the Mac's own network interfaces; it sends nothing. The clipboard shelf never keeps items marked concealed by password managers.
 Unpinned shelf items live in a temporary folder and are deleted when the shelf is turned off or
 the app restarts; pinned items stay on disk. Settings → *Modüller* (Modules) has two opt-in
 options: *Sabitlenmemiş öğeleri sil* (Remove unpinned items after) 1, 3 or 7 days (default:

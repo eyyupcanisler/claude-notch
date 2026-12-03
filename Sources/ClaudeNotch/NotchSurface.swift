@@ -44,11 +44,13 @@ final class NotchSurface {
 
   /// Draws or reacts to anything at all (a hidden synthetic pill does not).
   func isLive(
-    hasSessions: Bool, pill: Bool = false, ears: Bool = false, timerEar: CGFloat = 0
+    hasSessions: Bool, pill: Bool = false, ears: Bool = false, timerEar: CGFloat = 0,
+    vpnEar: CGFloat = 0
   ) -> Bool {
     let g = state.geometry
     guard state.visible else { return false }
     return g.hasNotch || state.mode != .collapsed || hasSessions || pill || ears || timerEar > 0
+      || vpnEar > 0
   }
 
   /// Screen rectangles that take the pointer (Cocoa, y-up): the notch plus the status line while
@@ -58,18 +60,24 @@ final class NotchSurface {
   /// `timerEar`: width of the timer's ear right of the notch (0: none, see
   /// `ModuleCenter.timerEar`); it takes clicks while collapsed, and in peek mode beside the
   /// wings' small mark. `roundEar`: width of the Pomodoro round's ear left of the notch
-  /// (`ModuleCenter.roundEar`), the timer's ear mirrored.
+  /// (`ModuleCenter.roundEar`), the timer's ear mirrored. `vpnEar`: width of the VPN lock's ear
+  /// (0: none, `VPNLockEar.width`), right of the notch and of Spotify's right ear or the
+  /// wings' mark, the timer's ear then further out. `vpnClasp`: the open panel's VPN clasp hangs
+  /// below its bottom edge.
   func hitRects(
     hasSessions: Bool, pill: Bool = false, ears: Bool = false, fullEars: Bool = true,
-    timerEar: CGFloat = 0, roundEar: CGFloat = 0
+    timerEar: CGFloat = 0, roundEar: CGFloat = 0, vpnEar: CGFloat = 0, vpnClasp: Bool = false
   ) -> [NSRect] {
-    guard isLive(hasSessions: hasSessions, pill: pill, ears: ears, timerEar: timerEar)
+    guard
+      isLive(
+        hasSessions: hasSessions, pill: pill, ears: ears, timerEar: timerEar, vpnEar: vpnEar)
     else { return [] }
     let g = state.geometry
     let top = g.screenFrame.maxY
     let cx = g.screenFrame.midX
     let i = island
     let h = g.bandHeight
+    let earDepth = NotchMetrics.timerEarHeight(g)
     switch state.mode {
     case .collapsed:
       let depth = NotchMetrics.collapsedDepth(g, sessions: hasSessions, pill: pill)
@@ -80,19 +88,24 @@ final class NotchSurface {
       if ears {
         rects.append(TopEdgeRect.hanging(minX: cx - g.notchWidth / 2 - w, width: w, top: top, depth: h))
       }
+      // Right of the notch, outward: Spotify's right ear (not with the timer's ear), the VPN
+      // lock, the timer's ear.
+      var x = cx + g.notchWidth / 2
+      if timerEar <= 0, ears {
+        rects.append(TopEdgeRect.hanging(minX: x, width: w, top: top, depth: h))
+        x += w
+      }
+      if vpnEar > 0 {
+        rects.append(TopEdgeRect.hanging(minX: x, width: vpnEar, top: top, depth: earDepth))
+        x += vpnEar
+      }
       if timerEar > 0 {
-        rects.append(
-          TopEdgeRect.hanging(
-            minX: cx + g.notchWidth / 2, width: timerEar, top: top,
-            depth: NotchMetrics.timerEarHeight(g)))
-      } else if ears {
-        rects.append(TopEdgeRect.hanging(minX: cx + g.notchWidth / 2, width: w, top: top, depth: h))
+        rects.append(TopEdgeRect.hanging(minX: x, width: timerEar, top: top, depth: earDepth))
       }
       if roundEar > 0, timerEar > 0 {
         rects.append(
           TopEdgeRect.hanging(
-            minX: cx - g.notchWidth / 2 - roundEar, width: roundEar, top: top,
-            depth: NotchMetrics.timerEarHeight(g)))
+            minX: cx - g.notchWidth / 2 - roundEar, width: roundEar, top: top, depth: earDepth))
       }
       return rects
     case .peek:
@@ -100,27 +113,46 @@ final class NotchSurface {
       // The status line (and timer extension) under the notch still hovers / clicks.
       let depth = NotchMetrics.collapsedDepth(g, sessions: hasSessions, pill: pill)
       let notch = TopEdgeRect.hanging(minX: cx - g.notchWidth / 2, width: g.notchWidth, top: top, depth: depth)
-      // The timer's ear beside the right mark (not while the wings' text is out).
-      if timerEar > 0, state.wingSide <= WingMetrics.markWidth + 0.5 {
-        let ear = TopEdgeRect.hanging(
-          minX: cx + g.notchWidth / 2 + state.wingSide, width: timerEar, top: top,
-          depth: NotchMetrics.timerEarHeight(g))
-        guard roundEar > 0 else { return [wings, notch, ear] }
-        let round = TopEdgeRect.hanging(
-          minX: cx - g.notchWidth / 2 - state.wingSide - roundEar, width: roundEar, top: top,
-          depth: NotchMetrics.timerEarHeight(g))
-        return [wings, notch, ear, round]
+      var rects = [wings, notch]
+      // The VPN lock and the timer's ear beside the right mark (not while the wings' text is
+      // out).
+      guard state.wingSide <= WingMetrics.markWidth + 0.5 else { return rects }
+      var x = cx + g.notchWidth / 2 + state.wingSide
+      if vpnEar > 0 {
+        rects.append(TopEdgeRect.hanging(minX: x, width: vpnEar, top: top, depth: earDepth))
+        x += vpnEar
       }
-      return [wings, notch]
+      if timerEar > 0 {
+        rects.append(TopEdgeRect.hanging(minX: x, width: timerEar, top: top, depth: earDepth))
+        if roundEar > 0 {
+          rects.append(
+            TopEdgeRect.hanging(
+              minX: cx - g.notchWidth / 2 - state.wingSide - roundEar, width: roundEar, top: top,
+              depth: earDepth))
+        }
+      }
+      return rects
     case .expanded:
       let w = i.topWidth + i.shoulder * 2
-      return [TopEdgeRect.hanging(minX: cx - w / 2, width: w, top: top, depth: i.height)]
+      let panel = TopEdgeRect.hanging(minX: cx - w / 2, width: w, top: top, depth: i.height)
+      guard vpnClasp else { return [panel] }
+      // The clasp's body hangs 6.75 pt below the panel's edge.
+      let clasp = TopEdgeRect.hanging(
+        minX: cx - Self.claspHalfWidth, width: Self.claspHalfWidth * 2, top: top,
+        depth: i.height + Self.claspReach)
+      return [panel, clasp]
     }
   }
 
+  /// The VPN clasp's click area: this wide each side of the middle, this far below the panel.
+  static let claspHalfWidth: CGFloat = 10
+  static let claspReach: CGFloat = 9
+
   /// Bounding box of `hitRects` (debug `rect`, crop rectangles); empty when nothing is live.
-  func boundingRect(hasSessions: Bool) -> NSRect {
-    let r = hitRects(hasSessions: hasSessions).reduce(NSRect.null) { $0.union($1) }
+  func boundingRect(hasSessions: Bool, vpnClasp: Bool = false) -> NSRect {
+    let r = hitRects(hasSessions: hasSessions, vpnClasp: vpnClasp).reduce(NSRect.null) {
+      $0.union($1)
+    }
     return r.isNull ? .zero : r
   }
 

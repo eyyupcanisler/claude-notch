@@ -631,3 +631,14 @@
 "Claude Code's notifications (permission request, question, wait for input) ring that session's terminal bell; Ghostty shows 🔔 on the tab until you look. In Quiet and Meeting only those that need an answer ring." = "Claude Code’un bildirimleri (izin isteği, soru, girdi beklemesi) o oturumun terminal zilini çalar; Ghostty sekmeye bakılana kadar 🔔 gösterir. Sessiz ve Toplantı modlarında yalnızca yanıt bekleyenler çalar.";
 "The camera is off now: Meeting ends within 30 s." = "Kamera artık kapalı: Toplantı 30 sn içinde biter.";
 "The microphone is off now: Quiet ends within 30 s." = "Mikrofon artık kapalı: Sessiz 30 sn içinde biter.";
+
+"VPN" = "VPN";
+"VPN connected" = "VPN bağlı";
+"since %@" = "%@ itibarıyla";
+"VPN connecting…" = "VPN bağlanıyor…";
+"VPN didn't connect" = "VPN bağlanamadı";
+"VPN dropped at %@" = "VPN %@ saatinde koptu";
+"no reason given" = "neden belirtilmedi";
+"VPN state beside the notch" = "Çentiğin yanında VPN durumu";
+"A small lock beside the notch while a VPN is connected, and a short look when it connects, drops or fails. Works with any VPN app; nothing is sent over the network. Click the lock in the panel to see which VPN." = "VPN bağlıyken çentiğin yanında küçük bir kilit; bağlanınca, koptuğunda ya da bağlanamadığında kısa bir hareket. Her VPN uygulamasıyla çalışır; ağ üzerinden hiçbir şey gönderilmez. Hangi VPN olduğunu görmek için paneldeki kilide tıklayın.";
+"Show which VPN" = "Hangi VPN olduğunu göster";
