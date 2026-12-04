@@ -351,10 +351,12 @@ final class SessionMonitor {
   /// Sessions that focusing their terminal would clear. Marking seen (which also hands a held
   /// question back to the terminal) still happens only while one exists, as before the mark:
   /// the wider `watchesFocus` only decides whether the focused terminal is looked up.
+  /// A chat with a held question counts too: focusing its tab must hand the question back
+  /// even when no other chat is unseen (since tab switches clear chats at once, often none is).
   private var seenCandidates: [Session] {
     store.sessions.values.filter {
       $0.terminal != nil && $0.terminalKind == .ghostty
-        && ($0.unseen || $0.status.kind == "waiting")
+        && ($0.unseen || $0.status.kind == "waiting" || store.question(for: $0.id) != nil)
     }
   }
 

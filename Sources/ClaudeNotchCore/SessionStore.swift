@@ -994,7 +994,7 @@ public final class SessionStore {
         "detail": opt(s.status.detail), "options": options,
         "unseen": .bool(s.unseen), "attention": .bool(needsAttention(s)),
         "agents": .array(s.activeAgents.map { .string($0.type ?? $0.id) }),
-        "cards": .array(cards(for: s.id).map { .string($0.id) }),
+        "cards": .array(self.cards(for: s.id).map { .string($0.id) }),
         "activity": opt(s.activity), "group": .int(group(of: s).rawValue),
         "last_update": .double(s.lastUpdate.timeIntervalSince1970)
       ])
