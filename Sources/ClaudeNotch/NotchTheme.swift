@@ -33,6 +33,14 @@ struct NotchTheme: Sendable {
   let grainOpacity: Double
 
   static let band = Color.black
+  /// The timer alarm (a phase ended and was not seen yet): violet, used by no other signal.
+  static let alarm = Color(hex: 0xB392F0)
+  /// Text and icons on the violet alarm ear.
+  static let alarmInk = Color(hex: 0x0B0B0C, opacity: 0.88)
+  /// VPN up (the lock ear, the panel's rim, glow, clasp and footer): jade, used by no other
+  /// signal. It stays clear of Spotify's green, the weather cyan and the ink, also under
+  /// colour-blind simulation. A failed connect uses `error`, not this.
+  static let vpnJade = Color(hex: 0x30D5B0)
   static let bandInk = Color.white
   static let bandSecondary = Color.white.opacity(0.62)
   /// Text or a glyph on a solid status fill (chips, capsules, the picked option number): black,
@@ -138,6 +146,10 @@ enum Motion {
   /// The band's power button arming into its red "Quit" pill and back: a small change on a
   /// click, so a strong ease-out under 300 ms (the curve of `rowHide`), from where it is.
   static let armQuit = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.18)
+  /// A tick box filling or emptying on a click (Quick settings' sound ticks): a color and
+  /// opacity change only, nothing moves or scales, so it also suits reduce motion. A strong
+  /// ease-out under 200 ms; a second click mid-way re-targets from where it is.
+  static let tick = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
   /// Reduce motion: crossfades only.
   static let crossfade = Animation.easeOut(duration: 0.16)
   /// Content leaving before the shape retracts.

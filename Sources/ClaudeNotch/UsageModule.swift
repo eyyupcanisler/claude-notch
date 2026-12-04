@@ -129,7 +129,8 @@ final class UsageModule {
     guard let data = try? Data(contentsOf: Self.file) else { return }
     if let c = ContextLeft.statusLine(data) { recordContext(c) }
     let now = Date()
-    guard let u = PlanUsage.statusLine(data, at: now) else { return }
+    guard let read = PlanUsage.statusLine(data, at: now) else { return }
+    let u = read.keepingHigher(than: usage)
     guard u != usage else { return }
     usage = u
     // Only a running window warns: a file older than its reset (Claude Code not run since)

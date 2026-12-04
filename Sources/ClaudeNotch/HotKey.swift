@@ -45,7 +45,7 @@ enum HotKeyRole: UInt32, CaseIterable, Sendable {
     case .allow: return loc("Allow")
     case .deny: return loc("Deny")
     case .jump: return loc("Jump to the session that needs you")
-    case .timer: return loc("Start / pause Pomodoro")
+    case .timer: return loc("Start or pause the timer")
     case .shelf: return loc("Copy the latest shelf item")
     case .option1, .option2, .option3, .option4: return loc("Question option \((optionIndex ?? 0) + 1)")
     }

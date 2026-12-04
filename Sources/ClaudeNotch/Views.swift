@@ -45,6 +45,8 @@ struct NotchActions {
   var denyAll: @MainActor (String) -> Void = { _ in }
   var togglePin: @MainActor () -> Void = {}
   var openSettings: @MainActor () -> Void = {}
+  /// ⚙ in the panel band: the open panel shows Quick settings / goes back to the list.
+  var toggleQuickSettings: @MainActor () -> Void = {}
   /// Quits the app (the band's power button, after its second click).
   var quit: @MainActor () -> Void = { NSApp.terminate(nil) }
   var expand: @MainActor (CGDirectDisplayID) -> Void = { _ in }
@@ -53,6 +55,8 @@ struct NotchActions {
   /// Selects the oldest card (the "N permissions" chip).
   var showCards: @MainActor () -> Void = {}
   var bodyHeight: @MainActor (CGDirectDisplayID, NotchMode, CGFloat) -> Void = { _, _, _ in }
+  /// The Pomodoro chooser's measured card height (kept apart from the panel's).
+  var chooserHeight: @MainActor (CGDirectDisplayID, CGFloat) -> Void = { _, _ in }
   /// Ghostty Automation: ask (macOS prompt) or open System Settings when denied.
   var ghosttyConsent: @MainActor () -> Void = {}
   /// A held question answered in the notch (question id, labels by question text).
@@ -61,6 +65,8 @@ struct NotchActions {
   var releaseQuestion: @MainActor (String) -> Void = { _ in }
   /// Picks / un-picks option `index` of the question on screen (same path as ⌃⌥1…4).
   var pickOption: @MainActor (String, Int) -> Void = { _, _ in }
+  /// A row of the Pomodoro chooser (⌃⌥P): starts that layout and closes the chooser.
+  var pickPomodoro: @MainActor (PomodoroLayout) -> Void = { _ in }
   /// "Next" / "Send" (same as ⌃⌥Y), and "Back".
   var questionNext: @MainActor (String) -> Void = { _ in }
   var questionBack: @MainActor (String) -> Void = { _ in }
@@ -203,7 +209,8 @@ struct NotchRootView: View {
 
   var body: some View {
     let island = NotchMetrics.island(
-      mode, geometry: g, body: surface.bodyHeight, wingSide: surface.wingSide)
+      mode, geometry: g, body: surface.bodyHeight, wingSide: surface.wingSide,
+      chooserBody: surface.chooser ? surface.chooserHeight : nil)
     let shape = IslandShape(island, band: g.bandHeight)
     let segments = store.statusLine
     // A hidden synthetic pill draws nothing; the hardware notch is black anyway (the collapsed
@@ -228,6 +235,22 @@ struct NotchRootView: View {
     let roundW = earShown
       ? modules.roundEar(
         on: g, reach: mode == .peek ? surface.wingSide : 0, spotifyLeft: spotifyShown) : 0
+    // The VPN lock ear right of the notch. Outward: the notch, the wings' mark or Spotify's
+    // right ear, the lock, the timer's ear. Like the timer's ear it shows while collapsed and
+    // next to the wings' mark, and waits while their 4 s text is out.
+    let vpnLook = modules.vpnEarLook
+    let lockShown = timerHere && g.bandHeight > 0 && vpnLook != nil
+      && (mode == .collapsed
+        || (mode == .peek && surface.wingSide <= WingMetrics.markWidth + 0.5))
+    let spotifyRightW = spotifyShown && !earShown
+      ? NotchMetrics.earWidth(full: modules.earsFull || !g.hasNotch) : 0
+    // Like the timer's ear on the same side, the lock never tucks (see `VPNLockEar`).
+    let lockW = lockShown ? VPNLockEar.width : 0
+    // The open panel's VPN parts (the list only, not Quick settings or the chooser): the
+    // footer and the clasp always, the rim and the glow while the VPN is up.
+    let panelList = mode == .expanded && !ui.quickSettings && !surface.chooser
+    let vpnFooter = modules.vpnFooter(revealed: false)
+    let latched = vpnFooter?.tone == .connected
     ZStack(alignment: .top) {
       NotchBackground(mode: mode, theme: theme, band: g.toolbarHeight)
         .clipShape(shape)
@@ -237,15 +260,50 @@ struct NotchRootView: View {
           mode == .collapsed && surface.primed ? CGSize(width: 1.05, height: 1.18) : CGSize(
             width: 1, height: 1), anchor: .top)
         .opacity(drawn ? 1 : 0)
+      if modules.vpn.enabled {
+        // Under the rows, so it shows in the gaps and the bottom padding. It rides the panel's
+        // own spring when the panel opens or closes.
+        VPNPanelGlow(center: CGPoint(x: windowW / 2, y: island.height))
+          .frame(width: windowW, height: NotchMetrics.windowHeight)
+          .clipShape(shape)
+          .opacity(panelList && latched ? 1 : 0)
+          .animation(latched ? VPNPanelLook.rimIn : VPNPanelLook.rimOut, value: latched)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
       VStack(spacing: 0) {
         bandRow(island)
           .frame(width: island.topWidth, height: bandRowHeight(island))
-        bodyContent
+        bodyContent(vpnFooter: vpnFooter != nil)
           .frame(width: island.bodyWidth)
           .fixedSize(horizontal: false, vertical: true)
       }
       .frame(width: windowW, height: NotchMetrics.windowHeight, alignment: .top)
       .clipShape(shape)
+      if modules.vpn.enabled {
+        VPNPanelRim(
+          shape: shape, band: g.toolbarHeight, height: island.height,
+          frameHeight: NotchMetrics.windowHeight)
+          .frame(width: windowW, height: NotchMetrics.windowHeight)
+          .opacity(panelList && latched ? 1 : 0)
+          .animation(latched ? VPNPanelLook.rimIn : VPNPanelLook.rimOut, value: latched)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+      if vpnFooter != nil {
+        // Pinned above the clasp: a 16 pt line whose bottom is 12 pt above the panel's edge.
+        VPNPanelFooter(modules: modules, ui: ui, ticking: panelList)
+          .frame(width: max(0, island.bodyWidth - 40), height: VPNPanelLook.footerHeight)
+          .padding(
+            .top,
+            max(0, island.height - VPNPanelLook.footerBottom - VPNPanelLook.footerHeight))
+          .frame(width: windowW, height: NotchMetrics.windowHeight, alignment: .top)
+          .clipShape(shape)
+          .opacity(panelList ? 1 : 0)
+          .allowsHitTesting(panelList)
+          .accessibilityHidden(!panelList)
+          .transition(.opacity.animation(Motion.wingContentIn.delay(Motion.contentDelay)))
+      }
       StatusLineView(
         segments: segments, colors: settings.statusColors.colors,
         // The chat the wings are about lights up, so the wing reads as that segment's.
@@ -257,20 +315,17 @@ struct NotchRootView: View {
         .opacity(lineMode && surface.visible && !segments.isEmpty ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-      if spotifyShown {
-        SpotifyEars(
-          spotify: modules.spotify, full: modules.earsFull || !g.hasNotch,
-          notchWidth: g.notchWidth, height: g.bandHeight, trailing: !earShown)
-          .onTapGesture { actions.expand(g.displayID) }
-          .transition(.opacity)
-      }
       // The ears grow out from under the notch sideways (the wings' spring), and go back in.
+      // Each ear reaches under its inner neighbour, so the outer ones are drawn first: the
+      // timer's ear, then the VPN lock, then Spotify's ears (the timer's ear and Spotify's
+      // right ear never show together).
       ZStack {
       if earShown {
-        // Anchored at the notch's right edge (or the right wing's mark), whatever the ear's
-        // width: it grows by itself when the time passes an hour.
+        // Anchored at the notch's right edge (or the right wing's mark, or the VPN lock's
+        // outer edge), whatever the ear's width: it grows by itself when the time passes an
+        // hour.
         let anchor = windowW / 2 + g.notchWidth / 2
-          + (mode == .peek ? surface.wingSide : 0) - SpotifyEars.overlap
+          + (mode == .peek ? surface.wingSide : 0) + lockW - SpotifyEars.overlap
         HStack(spacing: 0) {
           Color.clear.frame(width: max(0, anchor)).allowsHitTesting(false)
           TimerEar(modules: modules, height: NotchMetrics.timerEarHeight(g))
@@ -283,6 +338,37 @@ struct NotchRootView: View {
       }
       }
       .animation(Motion.reduce ? Motion.crossfade : Motion.wings, value: earShown)
+      // The lock coming or going moves the timer's ear on the same spring.
+      .animation(Motion.reduce ? Motion.crossfade : Motion.wings, value: lockW)
+      ZStack {
+      if lockShown, let vpnLook {
+        // Anchored at the outer edge of whatever sits right of the notch: the notch, the
+        // wings' mark, or Spotify's right ear (full or tucked).
+        let anchor = windowW / 2 + g.notchWidth / 2
+          + (mode == .peek ? surface.wingSide : 0) + spotifyRightW - SpotifyEars.overlap
+        HStack(spacing: 0) {
+          Color.clear.frame(width: max(0, anchor)).allowsHitTesting(false)
+          VPNLockEar(
+            look: vpnLook, shot: modules.vpn.oneShot, height: NotchMetrics.timerEarHeight(g),
+            label: vpnFooter?.line ?? loc("VPN"))
+            .fixedSize()
+            .onTapGesture { actions.expand(g.displayID) }
+            .accessibilityAction { actions.expand(g.displayID) }
+          Spacer(minLength: 0).allowsHitTesting(false)
+        }
+        .frame(width: windowW, height: NotchMetrics.timerEarHeight(g), alignment: .leading)
+        .transition(Self.earTransition(fromLeft: true))
+      }
+      }
+      .animation(Motion.reduce ? Motion.crossfade : Motion.wings, value: lockShown)
+      .animation(Motion.reduce ? Motion.crossfade : Motion.wings, value: spotifyRightW)
+      if spotifyShown {
+        SpotifyEars(
+          spotify: modules.spotify, full: modules.earsFull || !g.hasNotch,
+          notchWidth: g.notchWidth, height: g.bandHeight, trailing: !earShown)
+          .onTapGesture { actions.expand(g.displayID) }
+          .transition(.opacity)
+      }
       ZStack {
       if roundW > 0 {
         // Mirrors the timer's ear: anchored at the notch's left edge (or the left wing's mark).
@@ -308,6 +394,19 @@ struct NotchRootView: View {
           .padding(.top, NotchMetrics.pillTop(g))
           .transition(.opacity)
           .allowsHitTesting(false)
+      }
+      if let vpnFooter {
+        // Outside the panel's clip, hanging on its bottom edge. It is laid out in every mode
+        // (unseen unless the list is open), so opening the panel carries it down with the
+        // panel's edge on the same spring.
+        VPNClasp(tone: vpnFooter.tone, shot: modules.vpn.oneShot)
+          .padding(.top, max(0, island.height - VPNClasp.rise))
+          .opacity(panelList ? 1 : 0)
+          .allowsHitTesting(panelList)
+          .accessibilityHidden(!panelList)
+          .onTapGesture { ui.vpnRevealed.toggle() }
+          .accessibilityAction { ui.vpnRevealed.toggle() }
+          .transition(.opacity.animation(Motion.crossfade))
       }
       if mode == .collapsed || mode == .peek {
         // The notch and the line (and the timer pill) open the panel on click (clicking never
@@ -347,7 +446,7 @@ struct NotchRootView: View {
         text: g.bandHeight > 0 ? wings.item.flatMap { WingText.make($0, store: store) } : nil,
         store: store, ui: ui, actions: actions, geometry: g, side: surface.wingSide,
         height: island.height)
-    } else if mode == .expanded {
+    } else if mode == .expanded && !surface.chooser {
       ExpandedToolbar(
         store: store, ui: ui, settings: settings, modules: modules, actions: actions,
         notchWidth: g.notchWidth,
@@ -358,16 +457,26 @@ struct NotchRootView: View {
     }
   }
 
+  /// `vpnFooter`: the VPN footer line shows under the rows (the list makes room for it).
   @ViewBuilder
-  private var bodyContent: some View {
+  private func bodyContent(vpnFooter: Bool) -> some View {
     switch mode {
     case .collapsed, .peek:
       // The wings live in the band row: nothing is drawn below the band.
       Color.clear.frame(height: 0)
+    case .expanded where ui.quickSettings && !surface.chooser:
+      QuickSettingsView(
+        settings: settings, modules: modules, actions: actions, bandHeight: g.toolbarHeight)
+        .measuredHeight { actions.bodyHeight(g.displayID, .expanded, $0) }
+        .transition(.opacity.animation(Motion.contentOut))
+    case .expanded where surface.chooser:
+      PomodoroChooserView(settings: settings, actions: actions)
+        .measuredHeight { actions.chooserHeight(g.displayID, $0) }
+        .transition(.opacity.animation(Motion.contentOut))
     case .expanded:
       ExpandedBody(
         store: store, ui: ui, settings: settings, modules: modules, actions: actions,
-        bandHeight: g.toolbarHeight)
+        bandHeight: g.toolbarHeight, vpnFooter: vpnFooter)
         .measuredHeight { actions.bodyHeight(g.displayID, .expanded, $0) }
         .transition(.opacity.animation(Motion.contentOut))
     }

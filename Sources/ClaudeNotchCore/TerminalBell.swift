@@ -32,11 +32,13 @@ public enum TerminalBell {
     "permission_prompt", "agent_needs_input", "elicitation_dialog", "elicitation_url_dialog",
   ]
 
-  /// Whether this notification rings now. Silent mode (the band's 🔔 button) lets only what
-  /// needs an answer through, as it does for islands and sounds.
-  public static func ringsNow(notificationType: String?, silentMode: Bool) -> Bool {
+  /// Whether this notification rings now. Quiet and Meeting (`AlertMode`) let only what needs
+  /// an answer through: the tab marker then tells which chat waits, and the idle prompt after
+  /// a finished turn (Done) stays quiet, as it does beside the notch. Whether a bell is heard
+  /// at all is the terminal's own setting (Ghostty: `bell-features`).
+  public static func ringsNow(notificationType: String?, mode: AlertMode) -> Bool {
     guard rings(notificationType: notificationType) else { return false }
-    guard silentMode else { return true }
+    guard mode != .normal else { return true }
     return notificationType.map(answerTypes.contains) ?? false
   }
 

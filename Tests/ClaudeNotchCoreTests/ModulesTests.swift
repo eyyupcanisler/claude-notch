@@ -454,6 +454,32 @@ final class PlanUsageTests: XCTestCase {
     XCTAssertEqual(five.alert(shown: [], at: t0, weekly: true)?.kind, .fiveHour)
   }
 
+  /// Every chat writes the same file with the numbers of its own last reply, so an idle chat
+  /// brings back an older, lower one (seen live: 95% → 91% → 95% within four seconds).
+  func testAnIdleChatCannotLowerTheSameWindow() {
+    let week = Date(timeIntervalSince1970: 1_795_068_000)
+    let five = Date(timeIntervalSince1970: 1_738_425_600)
+    func usage(_ f: Double, _ s: Double, week w: Date) -> PlanUsage {
+      PlanUsage(
+        fiveHour: .init(percent: f, resetsAt: five), sevenDay: .init(percent: s, resetsAt: w),
+        readAt: t0)
+    }
+    let seen = usage(40, 95, week: week)
+
+    let stale = usage(12, 91, week: week).keepingHigher(than: seen)
+    XCTAssertEqual(stale.fiveHour?.percent, 40)
+    XCTAssertEqual(stale.sevenDay?.percent, 95)
+
+    XCTAssertEqual(usage(40, 96, week: week).keepingHigher(than: seen).sevenDay?.percent, 96)
+    // A new window (another reset time) starts low.
+    let next = week.addingTimeInterval(7 * 86_400)
+    XCTAssertEqual(usage(40, 2, week: next).keepingHigher(than: seen).sevenDay?.percent, 2)
+    XCTAssertEqual(usage(40, 91, week: week).keepingHigher(than: nil).sevenDay?.percent, 91)
+    // A window the new reading does not have stays absent.
+    let weekOnly = PlanUsage(fiveHour: nil, sevenDay: seen.sevenDay, readAt: t0)
+    XCTAssertNil(weekOnly.keepingHigher(than: seen).fiveHour)
+  }
+
   func testLiveWarningsDropPassedResets() {
     let keys: Set<String> = ["1795068000:80", "1795068000:95", "1738425600:80", "junk"]
     let now = Date(timeIntervalSince1970: 1_790_000_000)
@@ -479,6 +505,114 @@ final class PomodoroTests: XCTestCase {
     XCTAssertEqual(p.minutes(.longBreak), 15)
     p.reset()
     XCTAssertEqual(p.phase, .focus)
+  }
+}
+
+final class PomodoroChooserTests: XCTestCase {
+  func testBuiltInsAreTheSettingsPresetsInKeyOrder() {
+    XCTAssertEqual(PomodoroChooser.builtIns.map(\.name), [.classic, .deep, .ultradian])
+    XCTAssertEqual(PomodoroLayout.classic, PomodoroLayout(focus: 25, short: 5, long: 15, rounds: 4))
+    XCTAssertEqual(PomodoroLayout.deep, PomodoroLayout(focus: 50, short: 10, long: 30, rounds: 3))
+    XCTAssertEqual(
+      PomodoroLayout.ultradian, PomodoroLayout(focus: 90, short: 20, long: 30, rounds: 3))
+  }
+
+  func testDefaultBuiltInIsMarkedNotRepeated() {
+    let rows = PomodoroChooser.rows(default: .ultradian)
+    XCTAssertEqual(rows.map(\.name), [.classic, .deep, .ultradian])
+    XCTAssertEqual(rows.map(\.key), [1, 2, 3])
+    XCTAssertEqual(rows.map(\.isDefault), [false, false, true])
+  }
+
+  func testCustomDefaultAddsItsOwnRowWithoutANumber() {
+    let mine = PomodoroLayout(focus: 45, short: 10, long: 20, rounds: 2)
+    let rows = PomodoroChooser.rows(default: mine)
+    XCTAssertEqual(rows.map(\.name), [.classic, .deep, .ultradian, .yours])
+    XCTAssertEqual(rows.last?.key, nil)
+    XCTAssertEqual(rows.last?.layout, mine)
+    XCTAssertEqual(rows.filter(\.isDefault).map(\.name), [.yours])
+  }
+
+  func testKeysPickTheBuiltInsAndReturnTheDefault() {
+    let mine = PomodoroLayout(focus: 45, short: 10, long: 20, rounds: 2)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(1), default: mine), .classic)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(2), default: mine), .deep)
+    XCTAssertEqual(PomodoroChooser.layout(for: .pick(3), default: mine), .ultradian)
+    XCTAssertEqual(PomodoroChooser.layout(for: .confirm, default: mine), mine)
+    XCTAssertNil(PomodoroChooser.layout(for: .cancel, default: mine))
+    XCTAssertNil(PomodoroChooser.layout(for: .pick(4), default: mine))
+  }
+
+  func testKeyCodesFromTheNumberRowKeypadReturnAndEscape() {
+    XCTAssertEqual(PomodoroChooser.key(code: 18), .pick(1))
+    XCTAssertEqual(PomodoroChooser.key(code: 19), .pick(2))
+    XCTAssertEqual(PomodoroChooser.key(code: 20), .pick(3))
+    XCTAssertEqual(PomodoroChooser.key(code: 83), .pick(1))
+    XCTAssertEqual(PomodoroChooser.key(code: 85), .pick(3))
+    XCTAssertEqual(PomodoroChooser.key(code: 36), .confirm)
+    XCTAssertEqual(PomodoroChooser.key(code: 76), .confirm)
+    XCTAssertEqual(PomodoroChooser.key(code: 53), .cancel)
+    XCTAssertNil(PomodoroChooser.key(code: 21), "4 is not a layout")
+    XCTAssertNil(PomodoroChooser.key(code: 49), "space does nothing")
+  }
+
+  /// The chooser only opens with no timer going; a running, paused or waiting one keeps the
+  /// one-press pause / resume / next phase.
+  func testShortcutOpensTheChooserOnlyWithNoTimerGoing() {
+    let now = Date()
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .idle, pomodoroActive: false), .openChooser)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .finished(at: now), pomodoroActive: false),
+      .openChooser, "a plain timer that ended")
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .finished(at: now), pomodoroActive: true),
+      .nextPhase)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .running(endsAt: now), pomodoroActive: true),
+      .toggle)
+    XCTAssertEqual(
+      PomodoroChooser.shortcutAction(timer: .paused(remaining: 60), pomodoroActive: false),
+      .toggle)
+  }
+
+  func testLayoutStartsAFreshCycle() {
+    let p = PomodoroLayout.classic.pomodoro
+    XCTAssertEqual(p.phase, .focus)
+    XCTAssertEqual(p.round, 1)
+    XCTAssertEqual(p.roundsBeforeLong, 4)
+    XCTAssertEqual(p.minutes(.focus), 25)
+    XCTAssertEqual(p.minutes(.longBreak), 15)
+  }
+}
+
+final class TimerAlarmTests: XCTestCase {
+  /// Muted in Quiet and Meeting (which a Focus or a call gives too) and in the quiet hours.
+  func testChimeIsMutedByTheModeOrQuietHours() {
+    XCTAssertFalse(TimerAlarm.chimeMuted(mode: .normal, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .normal, quietHours: true))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .quiet, quietHours: false))
+    XCTAssertTrue(TimerAlarm.chimeMuted(mode: .meeting, quietHours: false))
+  }
+
+  /// Touches answer only when the chime was muted, and only for ten minutes; the violet look
+  /// itself has no time limit (it stays until seen).
+  func testTouchesAnswerOnlyWhenMutedWithinTheWindow() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    let muted = TimerAlarm(raisedAt: t0, muted: true)
+    XCTAssertTrue(muted.answersTouch(at: t0))
+    XCTAssertTrue(muted.answersTouch(at: t0.addingTimeInterval(599)))
+    XCTAssertTrue(muted.answersTouch(at: t0.addingTimeInterval(600)))
+    XCTAssertFalse(muted.answersTouch(at: t0.addingTimeInterval(601)))
+    let audible = TimerAlarm(raisedAt: t0, muted: false)
+    XCTAssertFalse(audible.answersTouch(at: t0), "the chime played: no pulses")
+  }
+
+  /// The first pulse at the touch-down itself was not felt (2 of 3 in the hands-on test):
+  /// the answer starts a moment later and has one more pulse.
+  func testAnswerIsFourPulsesStartingAfterTheTouch() {
+    XCTAssertEqual(TimerAlarm.answerPulses, 4)
+    XCTAssertGreaterThan(TimerAlarm.firstPulseDelay, 0)
   }
 }
 

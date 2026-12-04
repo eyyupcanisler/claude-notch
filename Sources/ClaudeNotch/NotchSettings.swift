@@ -27,7 +27,7 @@ enum Density: String, CaseIterable, Sendable {
   var title: String {
     switch self {
     case .compact: return loc("Compact")
-    case .rich: return loc("Rich")
+    case .rich: return loc("Detailed")
     }
   }
 }
@@ -99,6 +99,17 @@ enum SoundEvent: String, CaseIterable, Sendable {
     }
   }
 
+  /// One word, for the ticks under "Claude sounds" in Quick settings (`title` is the full name,
+  /// read by VoiceOver there).
+  var shortTitle: String {
+    switch self {
+    case .permission: return loc("Permission")
+    case .question: return loc("Question")
+    case .done: return loc("Done")
+    case .error: return loc("Error")
+    }
+  }
+
   var soundName: String {
     switch self {
     case .permission, .question: return "Ping"
@@ -132,8 +143,8 @@ enum TimerStyle: String, CaseIterable, Sendable {
 
   var title: String {
     switch self {
-    case .beside: return loc("Beside the notch (compact)")
-    case .below: return loc("Under the notch (large)")
+    case .beside: return loc("Beside the notch")
+    case .below: return loc("Under the notch")
     }
   }
 }
@@ -193,10 +204,41 @@ final class NotchSettings {
   private(set) var sounds: [SoundEvent: Bool]
   /// Chosen macOS sound per event (missing: the event's default).
   private(set) var soundNames: [SoundEvent: String]
-  /// Silent mode (band 🔕): only permission requests and questions drop and sound. This is the
-  /// user's own switch; a macOS Focus is read separately (`focusOn`).
-  var silentMode: Bool {
-    didSet { defaults.set(silentMode, forKey: "silentMode") }
+  /// The user's own mode: Normal, Quiet or Meeting (Quick settings, the band's 🔔, Settings;
+  /// see `AlertMode`). It replaced silent mode: an install that had silent mode on starts in
+  /// Quiet. What the app acts on is `mode`, which a Focus or a call can make stronger.
+  var alertMode: AlertMode {
+    didSet { defaults.set(alertMode.rawValue, forKey: AlertMode.defaultsKey) }
+  }
+  /// What a Focus such as Do Not Disturb means: Quiet (the default) or Meeting.
+  var dndMeans: AlertMode {
+    didSet { defaults.set(dndMeans.rawValue, forKey: AlertModes.dndMeansKey) }
+  }
+  /// Detect calls: a microphone in use gives Quiet, a camera in use gives Meeting
+  /// (`CallWatcher`). On by default.
+  var detectCalls: Bool {
+    didSet { defaults.set(detectCalls, forKey: AlertModes.detectCallsKey) }
+  }
+  /// A microphone or camera is in use, held 30 s after it stops (`CallWatcher`, never saved).
+  var micInUse = false
+  var cameraInUse = false
+  /// Held only by the 30 s after macOS said it stopped (`CallHold`): the line says it ends.
+  var micEnding = false
+  var cameraEnding = false
+  /// The mode the app acts on and why (`AlertModes.resolve`).
+  var alertState: AlertState {
+    AlertModes.resolve(
+      chosen: alertMode, focusOn: focusOn, dndMeans: dndMeans, detectCalls: detectCalls,
+      microphone: micInUse, camera: cameraInUse)
+  }
+  var mode: AlertMode { alertState.mode }
+
+  /// The user picked `mode` in a control that shows the mode in effect. Picking the one
+  /// already in effect changes nothing: during a call the highlighted Quiet is the call's, and
+  /// a click on it must not make Quiet the user's own choice for after the call.
+  func pickMode(_ picked: AlertMode) {
+    guard picked != mode else { return }
+    alertMode = picked
   }
   /// No sounds between `quietStart` and `quietEnd` (hours, wraps past midnight).
   var quietHours: Bool {
@@ -242,7 +284,7 @@ final class NotchSettings {
   /// until it is read, and while it cannot be read.
   var systemFocus: SystemFocusState = .unknown
   /// A Focus counts as on: macOS says so or the backup value does (`FocusIslands.effective`).
-  /// Only what blocks Claude shows then, as a small mark.
+  /// It makes the mode at least `dndMeans` (`alertState`).
   var focusOn: Bool { FocusIslands.effective(system: systemFocus, shortcuts: focusActive) }
   /// The notch wings show only their small mark, never the 4 s of text first (off by default:
   /// see `NotchWings`). One stored value behind both Settings switches.
@@ -308,6 +350,11 @@ final class NotchSettings {
   var weatherEnabled: Bool {
     didSet { defaults.set(weatherEnabled, forKey: "module.weather") }
   }
+  /// VPN state beside the notch and in the panel. On by default: it only watches the Mac's
+  /// own network interfaces (`VPNModule`).
+  var vpnEnabled: Bool {
+    didSet { defaults.set(vpnEnabled, forKey: VPNModule.defaultsKey) }
+  }
   /// Clipboard history + dropped files. Off by default (it reads the clipboard).
   var shelfEnabled: Bool {
     didSet { defaults.set(shelfEnabled, forKey: "module.shelf") }
@@ -337,6 +384,10 @@ final class NotchSettings {
   }
   var pomoRounds: Int {
     didSet { defaults.set(pomoRounds, forKey: "module.pomoRounds") }
+  }
+  /// The Settings layout: what ⌃⌥P then ⏎ starts (the chooser's default).
+  var pomoLayout: PomodoroLayout {
+    PomodoroLayout(focus: pomoFocus, short: pomoShort, long: pomoLong, rounds: pomoRounds)
   }
 
   /// `CLAUDE_NOTCH_DEMO=1`: a recording run (README demo). Its own clean settings, its own
@@ -370,7 +421,11 @@ final class NotchSettings {
     }
     soundNames = names
     quietHours = defaults.bool(forKey: "quietHours")
-    silentMode = defaults.bool(forKey: "silentMode")
+    alertMode = AlertMode.stored(
+      defaults.object(forKey: AlertMode.defaultsKey),
+      legacySilent: defaults.object(forKey: AlertMode.legacySilentKey))
+    dndMeans = AlertModes.dndMeans(stored: defaults.object(forKey: AlertModes.dndMeansKey))
+    detectCalls = AlertModes.detectCalls(stored: defaults.object(forKey: AlertModes.detectCallsKey))
     quietStart = defaults.object(forKey: "quietStart") as? Int ?? 23
     quietEnd = defaults.object(forKey: "quietEnd") as? Int ?? 8
     peekDuration = PeekDuration(rawValue: defaults.string(forKey: "peekDuration") ?? "")
@@ -416,6 +471,7 @@ final class NotchSettings {
       ShelfPinsOnOff.deletesPins(stored: defaults.object(forKey: ShelfPinsOnOff.defaultsKey))
     weatherEnabled = defaults.bool(forKey: "module.weather")
     usageEnabled = defaults.object(forKey: "module.usage") as? Bool ?? true
+    vpnEnabled = VPNModule.enabled(stored: defaults.object(forKey: VPNModule.defaultsKey))
   }
 
   /// A stored decision chord that is no longer allowed (see `KeyCombo.error(for:)`) falls back
@@ -473,6 +529,19 @@ final class NotchSettings {
   func setSound(_ e: SoundEvent, _ on: Bool) {
     sounds[e] = on
     defaults.set(on, forKey: "sound.\(e.rawValue)")
+  }
+
+  /// Claude's four sounds as one switch (Quick settings): on while any of them is on. Setting
+  /// it turns all four on or off, so off and then on again gives all four, not the earlier mix.
+  var claudeSounds: Bool {
+    get { SoundEvent.allCases.contains { soundEnabled($0) } }
+    set { for e in SoundEvent.allCases { setSound(e, newValue) } }
+  }
+
+  /// Plays the sound chosen for `e` once, as a sample: a direct click, so quiet hours and
+  /// silent mode do not hold it back (as picking a sound in the Settings window).
+  func preview(_ e: SoundEvent) {
+    NSSound(named: NSSound.Name(soundName(e)))?.play()
   }
 
   var tokens: NotchTheme { .scheme(statusColors) }

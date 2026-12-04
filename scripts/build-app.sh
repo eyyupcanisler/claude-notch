@@ -56,6 +56,7 @@ strip -S -x "$APP/Contents/MacOS/ClaudeNotch"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # The hook bridge and its installer travel inside the app (Settings → General installs them).
 cp "$ROOT/hooks/claude-notch-hook.sh" "$ROOT/hooks/claude-notch-statusline.sh" \
+  "$ROOT/hooks/claude-notch-vpn.sh" \
   "$ROOT/scripts/install-hooks.sh" "$ROOT/scripts/install-statusline.sh" "$APP/Contents/Resources/"
 # UI strings (en, tr) for Bundle.main. main.swift sets the app's AppleLanguages from the
 # Language setting (default "System": Turkish when the Mac's first language is Turkish, English

@@ -160,8 +160,9 @@ scripts/install-hooks.sh --hook <yol>          # kancaların çağıracağı kö
   sağda kalkan / ? / ! / onay işareti; birden çok bekleyen varsa sayı) daralır. Yalnızca
   Claude’u bekleten şeylerin işareti kalır: izin, soru, plan ve bekleme işareti siz ilgilenene
   kadar durur; bitti, hata ve modül notlarında işaret kalmaz (durum çizgisi onları gösterir).
-  Odak açıkken yalnızca bekleten şeyler görünür, o da yalnızca işaret olarak (aşağıda
-  Rahatsız Etme'ye bakın). Kanatlara tıklamak paneli
+  Sessiz modda (Rahatsız Etme varsayılan olarak bunu açar) yalnızca bekleten şeyler görünür, o
+  da yalnızca işaret olarak; Toplantı modunda çentiğin yanında hiçbir şey görünmez (aşağıda
+  modlar bölümüne bakın). Kanatlara tıklamak paneli
   açar (yalnızca terminalde yanıtlanan soru, o terminal sekmesine götürür); çentiğin üzerine
   gelmek paneli eskisi gibi açar (Ayarlar > Genel > Görünüm > **Üzerine gelince paneli aç**;
   kapalıyken çentik imleç altında yalnızca hafifçe büyür, panel tıklayınca açılır). Ayarlar > Bildirimler > **Çentiğin yanında yalnızca küçük
@@ -341,8 +342,8 @@ basılmadıkça hiçbir şey değişmez. Hyper için Caps Lock'u ⌃⌥⇧⌘ ya
 - `auto` izin modunda `PermissionRequest` nadiren tetiklenir; bu yüzden onay kartları çoğunlukla
   `default` / `acceptEdits` oturumlarında görünür. "Bitti" ve "girdi bekliyor" bildirimleri her
   modda çalışır. Terminalde yanıtlamak her zaman mümkündür.
-- **Sessiz mod** (panel bandındaki 🔔): yalnız izin istekleri ve sorular kanatlarda görünür ve ses
-  çıkarır. macOS'un Odak durumu ise ayrıca kendiliğinden izlenir (aşağıda Rahatsız Etme'ye
+- **Mod** (panel bandındaki 🔔, Hızlı ayarlar ya da Ayarlar > Bildirimler): Normal, Sessiz ya da
+  Toplantı. Rahatsız Etme ve aramalar modu kendiliğinden değiştirir (aşağıda modlar bölümüne
   bakın).
 - `AskUserQuestion` çentikten yanıtlanabilir: `PreToolUse` kancası (eşleşen araç
   `AskUserQuestion`) soruyu bekletir, çentikte seçenekler düğme olarak çıkar; seçip **Gönder**
@@ -368,7 +369,7 @@ basılmadıkça hiçbir şey değişmez. Hyper için Caps Lock'u ⌃⌥⇧⌘ ya
   kapalı): Claude Code'un her `Notification` olayında (izin, soru, girdi bekleme; giriş onayı
   hariç) uygulama o oturumun tty'sine bir zil karakteri (BEL) yazar. Ghostty sekmeye bakılana
   kadar başlığa 🔔 koyar; Terminal ve iTerm2 sekmeyi işaretler (zilleri görsel olarak
-  ayarlanmadıysa ses de çıkarır). Sessiz modda yalnızca yanıt bekleyen bildirimler çalar. Uygulama kapalıyken
+  ayarlanmadıysa ses de çıkarır). Sessiz ve Toplantı modlarında yalnızca yanıt bekleyen bildirimler çalar. Uygulama kapalıyken
   zil çalmaz. Claude Code'un kendisi de zil çalacak şekilde ayarlıysa (`preferredNotifChannel`:
   `terminal_bell`) her bildirim iki kez çalar.
 - Sohbetin turu, başlattığı bir workflow ya da arka plan ajanı hâlâ çalışırken biterse
@@ -413,23 +414,78 @@ basılmadıkça hiçbir şey değişmez. Hyper için Caps Lock'u ⌃⌥⇧⌘ ya
   haftalık limiti izler; uyarılar ise yalnızca Ayarlar > Modüller > **Haftalık limit %80’e,
   sonra %95’e gelince uyar** açıksa (varsayılan: kapalı) haftalık limit için gelir.
 
-## Rahatsız Etme ve diğer Odak modları
+## VPN
 
-ClaudeNotch macOS'un Odak durumunu kendisi izler: `~/Library/DoNotDisturb/DB/Assertions.json`
-dosyasını okur (açık olan her Odak, Rahatsız Etme ya da başkası, elle ya da zamanlamayla açılmış
-olsun, orada bir kayıttır) ve değişince yeniden okur. Kanatların kuralı iki cümledir:
+Varsayılan olarak açıktır (Ayarlar > Modüller > **Çentiğin yanında VPN durumu** ya da Hızlı
+ayarlar > **VPN**). Bir VPN bağlıyken çentiğin sağında küçük bir kilit durur; bu, her modda
+görünür. VPN bağlanınca, koptuğunda ya da bağlanamadığında kilit kısa bir hareket yapar;
+bağlanamayınca çentiğin yanında nedeniyle birlikte "VPN bağlanamadı" yazar. Bu anlar yalnızca
+Normal modda görünür (Sessiz ve Toplantı’da kilit kıpırdamaz) ve hiçbiri ses çıkarmaz. Hangi
+VPN olduğunu ve adresini görmek için paneli açıp kilide ya da panelin altındaki satıra
+tıklayın.
 
-- **Odak kapalı:** her şey (izin istekleri, sorular, plan onayları, girdi beklemeleri, biten
+Her VPN uygulamasıyla çalışır: ClaudeNotch macOS’un kendi ağ arayüzü olaylarını izler, ağ
+üzerinden hiçbir şey göndermez. Bir VPN betiği, arayüzlerin gösteremediğini (bağlanıyor,
+bağlanamadı ve nedeni, VPN’in adı) tek satırla bildirebilir; çentik bildirimi almadıysa
+(uygulama çalışmıyor ya da VPN modülü kapalı) kendi bildirimine geçer:
+
+```sh
+~/Library/Application\ Support/ClaudeNotch/claude-notch-vpn.sh connected "Work VPN" \
+  || osascript -e 'display notification "Bağlandı" with title "Work VPN"'
+```
+
+Durumlar `connecting`, `connected`, `failed` (üçüncü bağımsız değişken olarak isteğe bağlı bir
+neden) ve `disconnected`’dır. Betik yalnızca çentik bildirimi aldıysa 0 ile çıkar (1: uygulama
+çalışmıyor ya da VPN modülü kapalı; 2: hatalı bağımsız değişkenler) ve hiçbir şey yazdırmaz.
+Sessiz ve Toplantı’da çentik bildirimi alır ama onu yalnızca panel gösterir; orada görünür bir
+uyarı isteyen betik kendi uyarısını gösterir. Uygulama betiği kurulurken ve her açılışta,
+Claude Code bağlı olsun ya da olmasın, Application Support’a (yukarıdaki yol) koyar;
+`install.sh --uninstall` onu kaldırır. Bir kopyası da uygulamanın içindedir
+(`ClaudeNotch.app/Contents/Resources/`). Ayrıntılar:
+[docs/FEATURES.md](docs/FEATURES.md#vpn).
+
+## Normal, Sessiz, Toplantı: Rahatsız Etme ve aramalar
+
+ClaudeNotch’un sizi ne kadar bölebileceği üç moddan biridir; Hızlı ayarlar’da (**Ses > Mod**),
+panel bandındaki 🔔 menüsünde ya da Ayarlar > Bildirimler’de seçilir:
+
+- **Normal:** her şey (izin istekleri, sorular, plan onayları, girdi beklemeleri, biten
   işler, hatalar, modül notları) metnini 4 sn gösterir, **Çentiğin yanında yalnızca küçük bir
-  işaret göster** açıksa hemen işaretini; sonra yalnızca Claude’u bekleten şeyler (izin, soru,
-  plan, bekleme) siz ilgilenene kadar işaret bırakır.
-- **Odak açık:** yalnızca Claude’u bekleten şeyler görünür (iki soru modunda da), o da yalnızca
-  küçük işaret olarak, 4 sn'lik metin olmadan; siz ilgilenene kadar kalır. Biten işler, hatalar
-  ve modül notları çentiğin yanında hiç görünmez; durum çizgisi onları yine gösterir.
+  işaret göster** açıksa hemen işaretini, ve işaretlediğiniz sesleri çalar; sonra yalnızca
+  Claude’u bekleten şeyler (izin, soru, plan, bekleme) siz ilgilenene kadar işaret bırakır.
+- **Sessiz:** yalnızca Claude’u bekleten şeyler görünür (iki soru modunda da), o da yalnızca
+  küçük işaret olarak, 4 sn'lik metin olmadan; siz ilgilenene kadar kalır. **Hiçbir ses
+  çalmaz**: ne Claude’un sesleri ne de zamanlayıcı ya da takvim sesleri. Biten işler, hatalar
+  ve modül notları çentiğin yanında görünmez; durum çizgisi ve panel onları yine gösterir.
+- **Toplantı:** çentiğin yanında hiçbir şey görünmez, hiçbir ses çalmaz; her şey panelde
+  bekler. İşaretler silinmez, gizlenir: sizi hâlâ bekleyen şeyler toplantı bitince yeniden
+  görünür.
 
-Sesler de aynı kuralı izler: Odak açıkken yalnızca Claude’u bekleten şeylerin (izin istekleri,
-sorular, plan onayları, girdi beklemeleri) sesi çalar; biten işler, hatalar ve modül sesleri
-(zamanlayıcı, takvim hatırlatıcısı) sessizdir.
+Her modda biten zamanlayıcı yine mora döner (ses kapalıyken trackpad’e dokununca titreşimle
+yanıt verir), paneli açtığınızda her şey oradadır; terminal zili de Sessiz ve Toplantı
+modlarında yalnızca yanıt bekleyen bildirimlerde çalar.
+
+**Otomatik.** Mod iki şeyi kendiliğinden izler ve en güçlüsü kazanır (Toplantı, Sessiz’den;
+Sessiz de Normal’den güçlüdür):
+
+- **Odak** (Rahatsız Etme ya da başka herhangi bir Odak): ClaudeNotch
+  `~/Library/DoNotDisturb/DB/Assertions.json` dosyasını okur (açık olan her Odak, elle ya da
+  zamanlamayla açılmış olsun, orada bir kayıttır) ve değişince yeniden okur. **Rahatsız Etme
+  açıkken** ayarı bir Odağın ne yapacağını seçer: Sessiz (varsayılan) ya da Toplantı.
+- **Aramalar** (**Aramaları algıla**, varsayılan: açık): herhangi bir uygulama mikrofonu
+  kullanıyorsa Sessiz, kamera kullanılıyorsa Toplantı; menü çubuğundaki turuncu ve yeşil
+  noktaların gösterdiği bilginin aynısı. ClaudeNotch yalnızca macOS’a bunların kullanımda olup
+  olmadığını sorar (CoreAudio ve CoreMediaIO): hiçbir aygıtı açmaz, hiçbir şey kaydetmez, izin
+  istemez. Dikte arama sayılmaz: Superwhisper, Claude Code’un ve agy’nin sesle yazması (ve
+  bilinen birkaç dikte uygulaması) modu hiç değiştirmez. İkisi de kapandıktan 30 sn sonra
+  kendi seçiminize döner; böylece aramadaki kısa bir boşluk modu değiştirmez. Bu arada satır
+  da bunu söyler ("Kamera artık kapalı: Toplantı 30 sn içinde biter.").
+
+Otomatik bir seviye açıkken daha zayıf seçenekler gri görünür (Ayarlar penceresinde listede hiç
+yer almaz) ve modun altındaki satır nedenini
+söyler ("Kamera kullanılıyor: bitene kadar Toplantı."). Daha güçlü bir modu yine kendiniz
+seçebilirsiniz; kendi seçiminiz saklanır ve otomatik olan bitince geri gelir. Yanlış bir
+algılamayı geçersiz kılmak için **Aramaları algıla**’yı kapatın.
 
 Ayarlar > Bildirimler > **Odağı açık say** (varsayılan: kapalı) bir yedektir: macOS ya da bu
 düğme açık diyorsa Odak açık sayılır. Uygulama bu dosyayı okuyamıyorsa (dosya yok ya da gizlilik
@@ -446,7 +502,9 @@ iki Kestirmeler otomasyonu sizin yerinize açıp kapatabilir:
 
 Uygulama yeni değeri hemen okur. Diğer Odak modları da aynı şekilde bağlanır.
 `CLAUDE_NOTCH_DEBUG=1` ile `/debug/state`, uygulamanın gördüğünü `ui.focus` altında gösterir
-(`file`: on / off / unknown, `file_readable`, `file_error` (neden okunamadığı), `shortcuts`, `on`).
+(`file`: on / off / unknown, `file_readable`, `file_error` (neden okunamadığı), `shortcuts`, `on`);
+modu da `ui.mode` altında gösterir (`chosen`, `now`, `reason`, `floor`, `microphone`, `camera` ve
+30 sn bekletmeden önce macOS’un söylediği `raw_microphone`, `raw_camera`).
 
 ## Hata ayıklama
 

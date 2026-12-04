@@ -25,8 +25,16 @@ final class NotchUIState {
   /// The clipboard shelf in the panel is open (its chips show); folded to one line otherwise.
   /// Folds again whenever the panel closes (`collapse`).
   var shelfOpen = false
+  /// The open panel shows which VPN it is (name, address): a click on the VPN clasp or the
+  /// VPN footer toggles it. Hidden again whenever the panel closes (`collapse`).
+  var vpnRevealed = false
   /// The panel is key (opened with the hotkey): keyboard shortcuts apply.
   var keyMode = false
+  /// The open panel is the Pomodoro chooser (⌃⌥P with no timer going): a small card under the
+  /// notch instead of the panel; it holds the keyboard (`keyMode`) until a pick or esc.
+  var pomoChooser = false
+  /// The open panel shows Quick settings (⚙ in the band) instead of the session list.
+  var quickSettings = false
   var selectedCardID: String?
   var selectedSessionID: String?
   /// Session order captured when the pointer entered the panel (no reordering under it).
@@ -132,6 +140,12 @@ final class SurfaceState {
   var bodyHeight: [NotchMode: CGFloat] = [.expanded: 220]
   /// Width of each wing beside the notch (see `WingMetrics.sideWidth`).
   var wingSide: CGFloat = WingMetrics.markWidth
+  /// This screen's open panel is the Pomodoro chooser (`NotchUIState.pomoChooser`): the
+  /// island is the chooser's narrow card.
+  var chooser = false
+  /// Measured height of the chooser's card. Its own value, apart from the panel's
+  /// `bodyHeight[.expanded]`: sharing one would open each at the other's height first.
+  var chooserHeight: CGFloat = 142
   /// The pill is shown at all (a synthetic pill with nothing to show is hidden).
   var visible = true
   /// The pointer is on the collapsed notch (dwell running): the shape swells a little at once,
@@ -181,6 +195,8 @@ enum NotchMetrics {
   /// Running timer (collapsed only): the notch grows down by this much, the time inside.
   static let pillHeight: CGFloat = 22
   static let expandedWidth: CGFloat = 600
+  /// The Pomodoro chooser's card (⌃⌥P).
+  static let chooserWidth: CGFloat = 340
   static let maxHeight: CGFloat = 560
   static let windowWidth: CGFloat = 660
   static let windowHeight: CGFloat = 600
@@ -233,7 +249,8 @@ enum NotchMetrics {
 
   @MainActor
   static func island(
-    _ mode: NotchMode, geometry g: NotchGeometry, body: [NotchMode: CGFloat], wingSide: CGFloat
+    _ mode: NotchMode, geometry g: NotchGeometry, body: [NotchMode: CGFloat], wingSide: CGFloat,
+    chooserBody: CGFloat? = nil
   ) -> IslandGeometry {
     switch mode {
     case .collapsed:
@@ -251,6 +268,12 @@ enum NotchMetrics {
       let h = WingMetrics.height(bandHeight: g.bandHeight)
       return IslandGeometry(
         topWidth: w, bodyWidth: w, height: h, shoulder: 0, bottomRadius: min(10, h / 2))
+    case .expanded where chooserBody != nil:
+      // The Pomodoro chooser: a narrow card under the notch, the panel's shape at its width.
+      let w = min(chooserWidth, expandedWidth(screen: g.screenFrame.width))
+      let h = min(g.toolbarHeight + (chooserBody ?? 0), maxHeight)
+      return IslandGeometry(
+        topWidth: w, bodyWidth: w, height: h, shoulder: expandedShoulder, bottomRadius: 20)
     case .expanded:
       let w = expandedWidth(screen: g.screenFrame.width)
       let h = min(g.toolbarHeight + (body[.expanded] ?? 220), maxHeight)

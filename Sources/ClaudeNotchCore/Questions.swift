@@ -235,9 +235,10 @@ public enum FocusIslands {
   }
 
   /// Whether a module chime (timer done, calendar reminder) plays: not under a Focus, the same
-  /// rule as its note, which a Focus drops (`WingPlanner.receive(module:at:)`).
-  public static func playsModuleSound(focusActive: Bool) -> Bool {
-    !focusActive
+  /// rule as its note, which a Focus drops (`WingPlanner.receive(module:at:)`), and not in
+  /// silent mode (muting means no sound; quiet hours mute every sound in `NotchSettings.play`).
+  public static func playsModuleSound(focusActive: Bool, silentMode: Bool = false) -> Bool {
+    !focusActive && !silentMode
   }
 
   /// The shell command a Shortcuts automation runs ("Run Shell Script") when a Focus turns on

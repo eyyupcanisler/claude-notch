@@ -24,15 +24,10 @@ struct ExpandedToolbar: View {
           label: ui.pinned ? loc("Unpin") : loc("Pin"), active: ui.pinned,
           action: actions.togglePin)
         BandIconButton(
-          icon: "gearshape", label: loc("Settings"), active: false, action: actions.openSettings)
+          icon: "gearshape", label: loc("Quick settings"), active: ui.quickSettings,
+          action: actions.toggleQuickSettings)
         BandQuitButton(quit: actions.quit)
-        BandIconButton(
-          icon: settings.silentMode ? "bell.slash.fill" : "bell",
-          label: settings.silentMode
-            ? loc("Silent mode is on: only permission requests and questions") : loc("Turn on silent mode"),
-          active: settings.silentMode,
-          tint: settings.silentMode ? theme.needs : nil
-        ) { settings.silentMode.toggle() }
+        AlertModeMenu(settings: settings)
         if settings.timerEnabled, case .idle = modules.timer.state, modules.timerDraft == nil {
           TimerStartMenu(modules: modules, settings: settings)
         }
@@ -50,18 +45,14 @@ struct ExpandedToolbar: View {
       .frame(width: sideWidth)
       .notchEnter(0)
       Color.clear.frame(width: notchWidth)
-      HStack(spacing: 8) {
-        if settings.usageEnabled, let u = modules.usage.usage?.live(at: Date()), u.primary != nil {
-          BandUsage(usage: u)
-        }
-        if settings.usageEnabled, let a = modules.usage.agy {
-          BandAgyUsage(usage: a, now: Date())
-        }
-        BandChips(store: store, actions: actions)
-      }
-        .padding(.trailing, 12)
-        .frame(width: sideWidth, alignment: .trailing)
-        .notchEnter(0)
+      BandStatus(
+        claude: settings.usageEnabled ? modules.usage.usage?.live(at: Date()) : nil,
+        agy: settings.usageEnabled ? modules.usage.agy : nil,
+        permissions: store.pending.count, working: store.activeWorkingCount, now: Date(),
+        showCards: actions.showCards
+      )
+      .frame(width: sideWidth, alignment: .trailing)
+      .notchEnter(0)
     }
   }
 
@@ -72,26 +63,70 @@ struct ExpandedToolbar: View {
   }
 }
 
+/// The band's right side: the plan meters beside the notch, the status chips at the far end.
+/// It must not be wider than its half of the band, because the rest slides under the camera
+/// housing where nobody sees it (an old agy reading once pushed Claude's meter there). So it
+/// gives things up until it fits: "N working" first (the rows below show that), then agy's
+/// meter. An old agy reading goes before "N working": it shows with its age or not at all.
+struct BandStatus: View {
+  /// Claude's live windows; nil: nothing to show, or the module is off.
+  let claude: PlanUsage?
+  let agy: AgyUsage?
+  let permissions: Int
+  let working: Int
+  let now: Date
+  let showCards: @MainActor () -> Void
+
+  var body: some View {
+    let oldAgy = agy?.isStale(at: now) ?? false
+    // The first row that fits. Claude's meter and the permissions chip are in all of them.
+    ViewThatFits(in: .horizontal) {
+      row(showAgy: true, showWorking: true)
+      row(showAgy: !oldAgy, showWorking: oldAgy)
+      row(showAgy: false, showWorking: true)
+      row(showAgy: false, showWorking: false)
+    }
+    // 2 pt: the ring's stroke reaches past its frame, toward the housing.
+    .padding(.leading, 2)
+    .padding(.trailing, 10)
+  }
+
+  private func row(showAgy: Bool, showWorking: Bool) -> some View {
+    let chips = permissions > 0 || (showWorking && working > 0)
+    return HStack(spacing: 0) {
+      // Fixed size: a squeezed row drops agy's label first, and a bare percentage reads as
+      // Claude's.
+      HStack(spacing: 6) {
+        if let claude, claude.primary != nil { BandUsage(usage: claude) }
+        if showAgy, let agy { BandAgyUsage(usage: agy, now: now) }
+      }
+      .fixedSize()
+      // The gap counts toward the width that must fit, so only when chips follow it.
+      Spacer(minLength: chips ? 6 : 0)
+      BandChips(
+        permissions: permissions, working: showWorking ? working : 0, showCards: showCards)
+    }
+  }
+}
+
 /// "N permissions" (shows the oldest card) and "N working", in the band.
 struct BandChips: View {
-  let store: SessionStore
-  let actions: NotchActions
+  let permissions: Int
+  let working: Int
+  let showCards: @MainActor () -> Void
   @Environment(\.notchTheme) private var theme
 
   var body: some View {
     HStack(spacing: 5) {
-      Spacer(minLength: 0)
-      if !store.pending.isEmpty {
-        Button(action: actions.showCards) {
-          BandChip(text: loc("\(store.pending.count) permissions"), color: theme.needs, solid: true)
+      if permissions > 0 {
+        Button(action: showCards) {
+          BandChip(text: loc("\(permissions) permissions"), color: theme.needs, solid: true)
         }
         .buttonStyle(.plain)
         .help("Show the oldest request")
       }
-      if store.activeWorkingCount > 0 {
-        BandChip(
-          text: loc("\(store.activeWorkingCount) working"), color: theme.working,
-          solid: false)
+      if working > 0 {
+        BandChip(text: loc("\(working) working"), color: theme.working, solid: false)
       }
     }
   }
@@ -203,6 +238,50 @@ struct BandIconButton: View {
   }
 }
 
+/// The band's 🔔: the three modes (`AlertMode`) in a menu, the one in effect ticked, the
+/// ones an automatic level rules out greyed, and the line saying why. Tinted while not Normal.
+struct AlertModeMenu: View {
+  let settings: NotchSettings
+  @State private var hover = false
+  @Environment(\.notchTheme) private var theme
+
+  var body: some View {
+    let state = settings.alertState
+    let name = AlertModeText.bandLabel(state.mode)
+    Menu {
+      // One toggle per mode (the menu draws the tick), not a Picker: a Picker's items inside a
+      // menu ignore `.disabled`, so Normal looked clickable during a call.
+      ForEach(AlertMode.allCases, id: \.self) { mode in
+        Toggle(
+          AlertModeText.title(mode),
+          isOn: Binding(get: { state.mode == mode }, set: { _ in settings.pickMode(mode) })
+        )
+        .disabled(mode < state.floor)
+      }
+      Divider()
+      Text(AlertModeText.line(settings))
+    } label: {
+      Image(systemName: AlertModeText.icon(state.mode))
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(
+          state.mode != .normal
+            ? theme.needs : (hover ? NotchTheme.bandInk : NotchTheme.bandSecondary))
+        .frame(width: 24, height: 24)
+        .background(Circle().fill(.white.opacity(hover ? 0.12 : 0)))
+        .contentShape(Rectangle())
+    }
+    // The button menu style with a plain button keeps the label's own colours (the borderless
+    // menu style draws the symbol as a white template, so the tint never showed).
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .onHover { hover = $0 }
+    .help(name)
+    .accessibilityLabel(name)
+  }
+}
+
 // MARK: - Body
 
 struct ExpandedBody: View {
@@ -213,6 +292,9 @@ struct ExpandedBody: View {
   let actions: NotchActions
   /// Height of the black band above (notch height).
   let bandHeight: CGFloat
+  /// The VPN footer line shows under the rows: the bottom padding makes room for it and the
+  /// clasp (`VPNPanelLook.bodyBottom`).
+  var vpnFooter = false
   @State private var topHeight: CGFloat = 0
   /// Height of the module tiles under the rows (0 when none show).
   @State private var stripHeight: CGFloat = 0
@@ -267,7 +349,11 @@ struct ExpandedBody: View {
     let hidden = hiddenHeight > 0 ? hiddenHeight + Self.spacing : 0
     return max(
       44,
-      body - topHeight - strip - hidden - Self.spacing - Self.topPadding - Self.bottomPadding)
+      body - topHeight - strip - hidden - Self.spacing - Self.topPadding - bottomPadding)
+  }
+
+  private var bottomPadding: CGFloat {
+    vpnFooter ? VPNPanelLook.bodyBottom : Self.bottomPadding
   }
 
   var body: some View {
@@ -370,7 +456,7 @@ struct ExpandedBody: View {
     }
     .padding(.horizontal, 10)
     .padding(.top, Self.topPadding)
-    .padding(.bottom, Self.bottomPadding)
+    .padding(.bottom, bottomPadding)
     .dropDestination(for: URL.self) { urls, _ in
       guard settings.shelfEnabled else { return false }
       modules.shelf.addFiles(urls)

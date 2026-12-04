@@ -95,10 +95,21 @@ final class NotchController {
       self?.hotKeyEvent(role, pressed: pressed)
     }
     wings.markOnly = settings.wingsMarkOnly
-    wings.setFocusActive(settings.focusOn)
+    wings.setFocusActive(settings.mode.marksOnly)
     wings.questionMode = settings.questionMode
     registerShortcuts()
     modules.onNote = { [weak self] note in self?.moduleNote(note) }
+    // A timer alarm raised while the open panel shows its list is seen at once (the timer's
+    // tile is there); not while Quick settings or the chooser cover it.
+    modules.timerSeenNow = { [weak self] in
+      guard let self else { return false }
+      return self.expandedID != nil && !self.panelCovered
+    }
+    // Likewise a VPN failure: the open list's footer says it at once.
+    modules.vpn.panelShowsFooter = { [weak self] in
+      guard let self else { return false }
+      return self.expandedID != nil && !self.panelCovered
+    }
     modules.usage.onContextLow = { [weak self] sid, left in
       guard let self else { return }
       let name = self.store.sessions[sid].map { self.store.displayName(for: $0) } ?? loc("Session")
@@ -125,6 +136,7 @@ final class NotchController {
     trackPeekSettings()
     installMonitors()
     observeFocus()
+    observeCalls()
     let nc = NotificationCenter.default
     observers.append(
       nc.addObserver(
@@ -211,7 +223,15 @@ final class NotchController {
       s.close()
       surfaces.removeValue(forKey: id)
     }
-    if let e = expandedID, surfaces[e] == nil { expandedID = nil }
+    if let e = expandedID, surfaces[e] == nil {
+      expandedID = nil
+      // The chooser / Quick settings went with their screen: nothing may keep acting as if
+      // they were open, and the keyboard mode goes too (as in `collapse`).
+      ui.pomoChooser = false
+      ui.quickSettings = false
+      ui.keyMode = false
+      previousApp = nil
+    }
     let a = active?.displayID
     activeID = a.flatMap { surfaces[$0] != nil ? $0 : nil } ?? primaryID
     installRightClick()
@@ -256,6 +276,11 @@ final class NotchController {
   func refresh() {
     let now = Date()
     syncQuestionPeek()
+    // A request or question that arrived while Quick settings cover the list: back to the list.
+    if ui.quickSettings, !waitingIDs().isSubset(of: quickSettingsSeen) {
+      log("quick settings -> list: a request arrived")
+      leaveQuickSettings()
+    }
     defer { syncOptionKeys() }
     // The marks follow the store: one goes when its reason is gone (answered, handled, seen),
     // one is added for what opened while the panel was up; the long text of an answered
@@ -277,8 +302,11 @@ final class NotchController {
     store.removalArmDelay = SessionStore.removalArmDelay(
       doubleClickInterval: NSEvent.doubleClickInterval)
     if expandedID != nil { wings.clearAll() }
-    // A mark whose island is hidden right now (its terminal in front) stays, unseen.
-    let shown = wings.display(at: now) { [unowned self] in self.markShows($0, front: front) }
+    // A mark whose island is hidden right now (its terminal in front) stays, unseen. Meeting
+    // hides everything beside the notch, without dropping it: the marks come back after.
+    let shown =
+      settings.mode.showsWings
+      ? wings.display(at: now) { [unowned self] in self.markShows($0, front: front) } : nil
     if ui.wings != shown { ui.wings = shown }
     if ui.peek != shown?.item { ui.peek = shown?.item }
     let instant = instantWings
@@ -289,8 +317,9 @@ final class NotchController {
     }
     syncSlotOrder()
     let live = hasSessions
-    var changes: [(SurfaceState, NotchMode, Bool)] = []
+    var changes: [(SurfaceState, NotchMode, Bool, Bool)] = []
     for (id, s) in surfaces {
+      let chooser = id == expandedID && ui.pomoChooser
       let mode: NotchMode
       if id == expandedID {
         mode = .expanded
@@ -315,21 +344,22 @@ final class NotchController {
           withAnimation(Motion.reduce ? Motion.crossfade : spring) { s.state.wingSide = side }
         }
       }
-      if s.state.mode != mode || s.state.visible != visible {
+      if s.state.mode != mode || s.state.visible != visible || s.state.chooser != chooser {
         if mode == .peek && s.state.mode != .peek { s.pointerAtAppear = NSEvent.mouseLocation }
         // Each time it opens, the panel goes to the front of its window level: another app's
         // window at the same level (Superwhisper's sits right under the notch) ordered front
         // since launch would otherwise cover it and take its clicks.
         if mode != .collapsed && s.state.mode != mode { s.panel.orderFrontRegardless() }
-        changes.append((s.state, mode, visible))
+        changes.append((s.state, mode, visible, chooser))
         log("mode \(id) \(s.state.mode.rawValue)->\(mode.rawValue) wings=\(ui.wings?.style.rawValue ?? "-")")
       }
     }
     // One spring per transition drives the shape, the material and the line together.
-    for (state, mode, visible) in changes {
+    for (state, mode, visible, chooser) in changes {
       withAnimation(instant && mode == .peek ? nil : Motion.shape(from: state.mode, to: mode)) {
         state.mode = mode
         state.visible = visible
+        state.chooser = chooser
       }
     }
     schedulePeekExpiry()
@@ -368,7 +398,9 @@ final class NotchController {
       if let mark = WingPlanner.openMark(
         sessionID: session.id, statusKind: session.status.kind,
         heldQuestion: store.question(for: session.id) != nil,
-        questionMode: settings.questionMode, silent: focusQuiet, since: now)
+        // Quiet keeps every mark (each blocks Claude); the narrower rule of the old silent
+        // mode (`silent`, questions only) is no longer used.
+        questionMode: settings.questionMode, silent: false, since: now)
       {
         open.append(mark)
       }
@@ -380,8 +412,8 @@ final class NotchController {
 
   /// Whether an open mark may show right now: hidden (not dropped) while its island would be,
   /// e.g. its session's terminal is in front (`TerminalIslands`). It shows again once the user
-  /// leaves that terminal, until it is handled. (Every open mark blocks Claude, so a Focus
-  /// never hides one: `FocusIslands`.)
+  /// leaves that terminal, until it is handled. (Every open mark blocks Claude, so Quiet never
+  /// hides one; Meeting hides them all in `refresh`, and they come back after it.)
   private func markShows(_ mark: WingMark, front: String?) -> Bool {
     guard let sid = mark.sessionID else { return true }
     let kind = WingPlanner.islandKind(
@@ -448,6 +480,8 @@ final class NotchController {
   }
 
   func expand(_ id: CGDirectDisplayID, reason: ExpandReason) {
+    // The chooser holds the keyboard on its own screen: a hover elsewhere does not move it.
+    if ui.pomoChooser, let e = expandedID, e != id { return }
     for s in surfaces.values where s.state.primed { s.state.primed = false }
     guard surfaces[id] != nil else { return }
     collapseTask?.cancel()
@@ -467,6 +501,10 @@ final class NotchController {
     }
     if opening {
       expandedID = id
+      // Opening the notch (any way) is seeing a waiting timer alarm, and a VPN failure (its
+      // red lock goes; the panel's footer still says it).
+      modules.acknowledgeTimerAlarm()
+      modules.vpn.markSeen()
       wings.clearAll()
       freezeOrder()
       onExpand?()
@@ -512,6 +550,8 @@ final class NotchController {
     let wasKey = ui.keyMode
     expandedID = nil
     ui.keyMode = false
+    ui.pomoChooser = false
+    ui.quickSettings = false
     ui.shortcutOpen = false
     shortcutOpenTask?.cancel()
     shortcutOpenTask = nil
@@ -522,6 +562,7 @@ final class NotchController {
     ui.draggingRowID = nil
     ui.moreCardID = nil
     ui.shelfOpen = false
+    ui.vpnRevealed = false
     for s in surfaces.values { s.intent.reset() }
     if wasKey { restoreFocus() }
     refresh()
@@ -628,9 +669,12 @@ final class NotchController {
         ? modules.roundEar(
           on: g0, reach: s.state.mode == .peek ? s.state.wingSide : 0, spotifyLeft: spotifyLeft)
         : 0
+      let vpnEar = vpnEarWidth(on: g0, live: live)
+      let clasp = vpnClasp(on: s)
       let rects = s.hitRects(
         hasSessions: live, pill: pill, ears: ears && (g0.hasNotch || live),
-        fullEars: modules.earsFull || !g0.hasNotch, timerEar: timerEar, roundEar: roundEar)
+        fullEars: modules.earsFull || !g0.hasNotch, timerEar: timerEar, roundEar: roundEar,
+        vpnEar: vpnEar, vpnClasp: clasp)
       if let start = s.pointerAtAppear, hypot(p.x - start.x, p.y - start.y) > 2 {
         s.pointerAtAppear = nil
       }
@@ -653,13 +697,15 @@ final class NotchController {
         let fired = s.intent.update(
           point: p, at: now, minX: notchMinX, maxX: notchMaxX, top: top, bottom: top - depth)
         let primed = s.intent.dwellStart != nil
-          && s.isLive(hasSessions: live, pill: pill, timerEar: timerEar)
+          && s.isLive(hasSessions: live, pill: pill, timerEar: timerEar, vpnEar: vpnEar)
         if s.state.primed != primed {
           withAnimation(Motion.reduce ? nil : Motion.prime) { s.state.primed = primed }
         }
         // Open-on-hover off: the dwell still primes the swell (the notch is clickable) but
         // never opens the panel; the intent is left as is, so the swell holds while it rests.
-        if fired, settings.openOnHover, s.isLive(hasSessions: live, pill: pill, timerEar: timerEar) {
+        if fired, settings.openOnHover,
+          s.isLive(hasSessions: live, pill: pill, timerEar: timerEar, vpnEar: vpnEar)
+        {
           s.intent.reset()
           expand(s.displayID, reason: .hover)
           return
@@ -684,7 +730,8 @@ final class NotchController {
         }
         if s.intent.dwellStart != nil || s.intent.recheckPending { scheduleDwellCheck() }
       case .expanded:
-        let near = s.boundingRect(hasSessions: live).insetBy(dx: -6, dy: -6).contains(p)
+        let near = s.boundingRect(hasSessions: live, vpnClasp: clasp)
+          .insetBy(dx: -6, dy: -6).contains(p)
         // Freeze the list while the pointer is over it; a pinned panel the pointer left
         // follows the live order again.
         // The pointer reached a panel a shortcut opened: from now on it closes like any other.
@@ -713,6 +760,20 @@ final class NotchController {
       }
     }
     updatePollTimer()
+  }
+
+  /// Width of the VPN lock's ear beside the notch on `g` (0: none), as `NotchRootView` draws it:
+  /// a look to show (`ModuleCenter.vpnEarLook`), a menu bar to sit in, and a notch or a pill;
+  /// never tucked (`VPNLockEar`).
+  private func vpnEarWidth(on g: NotchGeometry, live: Bool) -> CGFloat {
+    guard g.hasNotch || live, g.bandHeight > 0, modules.vpnEarLook != nil else { return 0 }
+    return VPNLockEar.width
+  }
+
+  /// The open panel on `s` shows the VPN clasp below its edge (the list, with a VPN footer).
+  private func vpnClasp(on s: NotchSurface) -> Bool {
+    s.state.mode == .expanded && !ui.quickSettings && !s.state.chooser
+      && modules.vpnFooter(revealed: false) != nil
   }
 
   private func scheduleDwellCheck() {
@@ -761,6 +822,16 @@ final class NotchController {
       guard latches[role, default: GlobalKeyLatch()].released() else { return }
     }
     log("hotkey \(role) \(pressed ? "down" : "up")")
+    // Under the chooser no card or question is on screen: the decision keys do nothing (not
+    // even a hidden reveal or selection change). Over Quick settings they bring the list back,
+    // so the request shows; they decide nothing.
+    if panelCovered, role == .allow || role == .deny {
+      if pressed, ui.quickSettings, !ui.pomoChooser {
+        leaveQuickSettings()
+        refresh()
+      }
+      return
+    }
     // A question on screen and no permission request: Y sends / goes on, N hands it to the
     // terminal, 1…4 pick. A permission request on screen always keeps Y / N.
     if let q = shownQuestion(), shownRequest(at: Date()) == nil {
@@ -798,16 +869,29 @@ final class NotchController {
     Task { @MainActor in _ = await focus(sessionID: sid) }
   }
 
-  /// ⌃⌥P: no timer → a Pomodoro starts; running / paused → pause / resume; a finished
-  /// Pomodoro phase → the next one. A note says so only when no screen shows the timer.
+  /// ⌃⌥P: no timer going → the Pomodoro chooser opens (a second ⌃⌥P closes it); running /
+  /// paused → pause / resume; a finished Pomodoro phase → the next one. A note says so only
+  /// when no screen shows the timer.
   private func timerHotKey() {
     guard settings.timerEnabled else { return }
-    switch modules.timer.state {
-    case .idle: modules.startPomodoro()
-    case .finished:
-      if modules.pomodoro != nil { modules.startNextPhase() } else { modules.startPomodoro() }
-    case .running, .paused: modules.toggleTimer()
+    if ui.pomoChooser {
+      collapse()
+      return
     }
+    switch PomodoroChooser.shortcutAction(
+      timer: modules.timer.state, pomodoroActive: modules.pomodoro != nil)
+    {
+    case .openChooser:
+      openPomodoroChooser(makeKey: !debugKeyless)
+      return
+    case .nextPhase: modules.startNextPhase()
+    case .toggle: modules.toggleTimer()
+    }
+    timerKeyNote()
+  }
+
+  /// After the Pomodoro shortcut or a chooser pick changed the timer.
+  private func timerKeyNote() {
     // The timer's ear (or the notch's timer extension) already shows the change: the icon
     // turns to a pause sign and the time dims. A note would slide the wings out over it, so it
     // comes only when no screen shows the timer.
@@ -831,6 +915,56 @@ final class NotchController {
         validUntil: Date().addingTimeInterval(5)))
   }
 
+  /// The Pomodoro chooser: a small card under the notch that holds the keyboard, like the panel
+  /// ⌃⌥Space opens (an open panel closes first; the chooser takes its place). 1, 2, 3, ⏎, esc
+  /// or a click; the app in front gets the keyboard back when it closes.
+  private func openPomodoroChooser(makeKey: Bool = true) {
+    // The card opens at its rows' height (a custom default adds a 4th row).
+    let rows = PomodoroChooser.rows(default: settings.pomoLayout).count
+    for s in surfaces.values { s.state.chooserHeight = PomodoroChooserView.height(rows: rows) }
+    // The panel already holds the keyboard (⌃⌥Space): it turns into the chooser in place, so
+    // the keyboard is not handed back and taken again, and the app to return to is kept.
+    if expandedID != nil, ui.keyMode {
+      ui.pomoChooser = true
+      keyGate.reset()
+      refresh()
+      return
+    }
+    if expandedID != nil { collapse() }
+    guard let id = activeID ?? primaryID, let s = surfaces[id] else { return }
+    let front = NSWorkspace.shared.frontmostApplication
+    if makeKey, front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+      previousApp = front
+    }
+    ui.pomoChooser = true
+    ui.keyMode = true
+    keyGate.reset()
+    expand(id, reason: .hotkey)
+    guard makeKey else { return }
+    s.panel.onResignKey = { [weak self] in self?.panelResignedKey() }
+    s.panel.makeKeyAndOrderFront(nil)
+  }
+
+  /// A chooser pick (key or click): that layout starts for this cycle only, the chooser closes.
+  private func pickPomodoro(_ layout: PomodoroLayout) {
+    guard ui.pomoChooser else { return }
+    log("pomodoro pick \(layout.focus)/\(layout.short)")
+    modules.startPomodoro(layout)
+    collapse()
+    timerKeyNote()
+  }
+
+  /// A key-down while the chooser holds the keyboard. Every key is taken (no beep, nothing
+  /// reaches the panel behind it); only 1, 2, 3, ⏎ and esc act.
+  private func chooserKey(_ keyCode: UInt16) {
+    guard let key = PomodoroChooser.key(code: keyCode) else { return }
+    if let layout = PomodoroChooser.layout(for: key, default: settings.pomoLayout) {
+      pickPomodoro(layout)
+    } else if key == .cancel {
+      collapse()
+    }
+  }
+
   /// ⌃⌥V: the newest shelf item back on the clipboard (then ⌘V / ⌃V where you are).
   private func shelfHotKey() {
     guard settings.shelfEnabled, let item = modules.shelf.shelf.items.first else { return }
@@ -851,6 +985,8 @@ final class NotchController {
   /// the wings show (their 4 s phase). nil when none is on screen (only a mark shows, the
   /// wings went back, the slot is empty).
   private func shownRequest(at now: Date = Date()) -> ShownRequest? {
+    // The chooser or Quick settings cover the panel: no card is on screen for ⌃⌥Y / ⌃⌥N.
+    if panelCovered { return nil }
     if let e = expandedID, surfaces[e]?.state.mode == .expanded {
       guard let card = RowKind.slotCard(store: store, ui: ui) else { return nil }
       let opened = ui.openedCards.contains(card.id)
@@ -1053,8 +1189,8 @@ final class NotchController {
       if shortcutPauses <= 1 { hotKeys?.register(role, old) }
       updateKeyHints()
       return status == OSStatus(eventHotKeyExistsErr)
-        ? loc("This shortcut is already registered; the previous one stays.")
-        : loc("The shortcut could not be registered (error \(String(status))); the previous one stays.")
+        ? loc("This shortcut is already in use; the previous one stays.")
+        : loc("Could not set this shortcut (error \(String(status))); the previous one stays.")
     }
     settings.setShortcut(role, combo)
     // Registered only to test it: another recorder still listens, so it stays off for now.
@@ -1111,6 +1247,11 @@ final class NotchController {
     ui.keyMode = false
     // The user went elsewhere: never re-activate the app from the hotkey press later.
     previousApp = nil
+    // The chooser closes with the keyboard gone (a click elsewhere), starting nothing.
+    if ui.pomoChooser {
+      collapse()
+      return
+    }
     updatePointer()
   }
 
@@ -1158,6 +1299,17 @@ final class NotchController {
 
   @discardableResult
   private func perform(keyCode: UInt16, command: Bool, shift: Bool) -> Bool {
+    if ui.pomoChooser {
+      if !command { chooserKey(keyCode) }
+      return true
+    }
+    // Quick settings cover the list: only Esc (close) acts; ⏎, ⌘⏎, the arrows... would drive
+    // cards and rows nobody can see.
+    if ui.quickSettings {
+      guard keyCode == 53 else { return false }
+      collapse()
+      return true
+    }
     switch keyCode {
     case 36, 76:  // return / enter
       if command && shift {
@@ -1227,7 +1379,9 @@ final class NotchController {
   // MARK: - Decisions (the single path for clicks, holds, keys and global shortcuts)
 
   func decide(_ id: String, _ decision: PermissionDecision, source: DecisionSource) {
-    guard let card = store.card(id: id) else { return }
+    // The chooser or Quick settings cover the cards: nothing hidden behind them is decided
+    // (e.g. a hold-to-allow that started on the panel before ⌃⌥P turned it into the chooser).
+    guard !panelCovered, let card = store.card(id: id) else { return }
     let now = Date()
     guard store.isArmed(card), now >= ui.pagerArmedAt else { return }
     if source == .key {
@@ -1287,6 +1441,7 @@ final class NotchController {
 
   /// "Deny all N requests in this session": every card of the session, in one step.
   private func denyAll(sessionID: String) {
+    guard !panelCovered else { return }
     let cards = store.cards(for: sessionID)
     guard let first = cards.first, store.isArmed(first), Date() >= ui.pagerArmedAt else { return }
     let selectedGoes = cards.contains { $0.id == ui.selectedCardID }
@@ -1380,9 +1535,6 @@ final class NotchController {
     }
   }
 
-  /// Silent mode is on (band 🔕).
-  private var focusQuiet: Bool { settings.silentMode }
-
   // MARK: - Shelf to session
 
   /// The dragged shelf item goes on the clipboard and the session's tab comes forward, so
@@ -1403,13 +1555,16 @@ final class NotchController {
   /// already went by; its mark then lingers until it is answered (Focus off).
   private var shownQuestions: Set<String> = []
 
+  /// A debug route presses a global key: whatever it opens must not take the keyboard.
+  private var debugKeyless = false
+
   /// ⌃⌥1…4 are registered only while a question's options are on screen (the open panel).
   private var optionKeysOn = false
 
   /// The held question whose options the user sees right now: the oldest, while the panel is
   /// open. The wings show no options (a click on them opens the panel).
   private func shownQuestion() -> PendingQuestion? {
-    expandedID != nil ? store.questions.first : nil
+    expandedID != nil && !panelCovered ? store.questions.first : nil
   }
 
   private func syncOptionKeys() {
@@ -1469,9 +1624,13 @@ final class NotchController {
       ui.questionIndex[key] = nil
     }
     guard expandedID == nil else { return }
+    // In Meeting a question is only counted as shown: its open mark comes back after the
+    // meeting, but not its 4 s text (`AlertMode.showsWings`).
     for q in store.questions where !shownQuestions.contains(q.id) {
       shownQuestions.insert(q.id)
-      wings.receive(attention: "question", sessionID: q.sessionID, at: Date())
+      if settings.mode.showsWings {
+        wings.receive(attention: "question", sessionID: q.sessionID, at: Date())
+      }
     }
   }
 
@@ -1495,11 +1654,10 @@ final class NotchController {
   // MARK: - Effects
 
   /// A module note: shown unless the panel is open (its tiles show the same), never over a
-  /// Claude item in the wings (the planner queues it), never under a Focus (the planner drops
-  /// it).
+  /// Claude item in the wings (the planner queues it), only in Normal (`AlertMode`).
   private func moduleNote(_ note: ModuleNote) {
     debugNotesFired[note.source.rawValue, default: 0] += 1
-    guard expandedID == nil, !focusQuiet else { return }
+    guard expandedID == nil, settings.mode.showsModuleNotes else { return }
     if wings.receive(module: note, at: Date()) { refresh() }
   }
 
@@ -1524,12 +1682,11 @@ final class NotchController {
       return
     }
     onAttention?(sessionID, kind)
-    // Silent mode: only what needs an answer (permission, question) interrupts.
-    if focusQuiet && kind != "permission" && kind != "question" { return }
-    // A Focus silences what does not block Claude (done, error), the same rule as the wings.
-    if FocusIslands.playsSound(kind: kind, focusActive: settings.focusOn),
-      let e = SoundEvent(attention: kind), settings.soundEnabled(e)
-    {
+    // Quiet lets only what blocks Claude through, silently; Meeting lets nothing through
+    // (`AlertMode`). Everything still waits in the panel.
+    let mode = settings.mode
+    guard mode.shows(kind: kind) else { return }
+    if mode.playsSounds, let e = SoundEvent(attention: kind), settings.soundEnabled(e) {
       settings.play(settings.soundName(e))
     }
     guard expandedID == nil, islandShows(kind, for: sessionID) else { return }
@@ -1542,15 +1699,13 @@ final class NotchController {
 
   /// Whether the island of attention `kind` for `sessionID` may be on screen while `front` (by
   /// default the current front app) is in front: hidden while the session's terminal is (see
-  /// `TerminalIslands`), and, for one that does not block Claude (done, error), while a Focus
-  /// is on (see `FocusIslands`).
+  /// `TerminalIslands`), and when the mode hides its kind (`AlertMode.shows`: in Quiet a done
+  /// or an error, in Meeting everything).
   private func islandShows(
     _ kind: String, for sessionID: String,
     front: String? = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
   ) -> Bool {
-    guard
-      FocusIslands.shows(kind: kind, focusActive: settings.focusOn)
-    else { return false }
+    guard settings.mode.shows(kind: kind) else { return false }
     let session = store.sessions[sessionID]
     return TerminalIslands.shows(
       kind: kind, hideWhileTerminalInFront: settings.hideIslandsWhileTerminalInFront,
@@ -1581,19 +1736,49 @@ final class NotchController {
     watcher.start()
   }
 
+  /// Follows Detect calls (`CallWatcher`): watching while the setting is on. Demo instances
+  /// never watch: their values come from `/debug/ui` ("calls").
+  private var callWatcher: CallWatcher?
+
+  private func observeCalls() {
+    guard !NotchSettings.isDemo else { return }
+    withObservationTracking {
+      _ = settings.detectCalls
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.observeCalls() }
+    }
+    guard settings.detectCalls else {
+      callWatcher?.stop()
+      return
+    }
+    if callWatcher == nil {
+      callWatcher = CallWatcher { [weak self] hold in
+        guard let self else { return }
+        self.log(
+          "calls microphone=\(hold.microphone) camera=\(hold.camera) "
+            + "ending=\(hold.microphoneEnding)/\(hold.cameraEnding)")
+        self.settings.micInUse = hold.microphone
+        self.settings.cameraInUse = hold.camera
+        self.settings.micEnding = hold.microphoneEnding
+        self.settings.cameraEnding = hold.cameraEnding
+      }
+    }
+    callWatcher?.start()
+  }
+
   /// Optional: a Claude Code notification rings the session's terminal bell (see
-  /// `TerminalBell`); in silent mode only one that needs an answer. Demo sessions never ring:
+  /// `TerminalBell`); in Quiet and Meeting only one that needs an answer. Demo sessions never ring:
   /// their ttys are made up or someone else's. The session's claude process must still own the
   /// tty, so a terminal reused by another program is never rung.
   private func ringBell(for sessionID: String, notificationType: String?) {
     guard settings.terminalBell, !NotchSettings.isDemo,
-      TerminalBell.ringsNow(notificationType: notificationType, silentMode: settings.silentMode),
+      TerminalBell.ringsNow(notificationType: notificationType, mode: settings.mode),
       let session = store.sessions[sessionID], let tty = session.terminal, store.isAlive(session)
     else { return }
     TerminalBell.ring(tty: tty)
   }
 
-  /// An app came to the front (or a Focus started): the Claude item in the wings goes if it is
+  /// An app came to the front (or the mode changed): the Claude item in the wings goes if it is
   /// hidden now, e.g. its session's terminal is that app (see `TerminalIslands`; a Focus ends
   /// a done / error / module item in `WingPlanner.setFocusActive`), so switching to the
   /// terminal clears what it already shows. A lingering mark is only hidden
@@ -1648,14 +1833,14 @@ final class NotchController {
     withObservationTracking {
       _ = settings.shortcutHintSeen
       _ = settings.answerQuestionsInNotch
-      _ = settings.focusOn
+      _ = settings.mode
       _ = settings.wingsMarkOnly
       _ = settings.hideIslandsWhileTerminalInFront
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }
         self.wings.markOnly = self.settings.wingsMarkOnly
-        self.wings.setFocusActive(self.settings.focusOn)
+        self.wings.setFocusActive(self.settings.mode.marksOnly)
         self.dropHiddenIsland()
         self.applyQuestionMode()
         self.refresh()
@@ -1774,13 +1959,17 @@ final class NotchController {
       denyAll: { [weak self] sid in self?.denyAll(sessionID: sid) },
       togglePin: { [weak self] in self?.ui.pinned.toggle() },
       openSettings: { [weak self] in self?.openSettings() },
+      toggleQuickSettings: { [weak self] in self?.toggleQuickSettings() },
       expand: { [weak self] id in self?.expand(id, reason: .click) },
       wingTap: { [weak self] id in self?.wingTap(id) },
       showCards: { [weak self] in
         guard let self, let first = self.store.pending.first else { return }
+        // The chip stays in the band over Quick settings: it brings the list back first.
+        self.leaveQuickSettings()
         self.selectCard(first.id)
         self.ui.selectedSessionID = first.sessionID
         self.ui.slotFrozenEmpty = false
+        self.refresh()
       },
       bodyHeight: { [weak self] id, mode, h in
         guard let s = self?.surfaces[id], abs((s.state.bodyHeight[mode] ?? 0) - h) > 0.5 else {
@@ -1792,10 +1981,17 @@ final class NotchController {
           s.state.bodyHeight[mode] = h
         }
       },
+      chooserHeight: { [weak self] id, h in
+        guard let s = self?.surfaces[id], abs(s.state.chooserHeight - h) > 0.5 else { return }
+        withAnimation(Motion.reduce ? Motion.crossfade : Motion.resize) {
+          s.state.chooserHeight = h
+        }
+      },
       ghosttyConsent: { [weak self] in self?.ghosttyConsent(dryRun: false) },
       answerQuestion: { [weak self] id, answers in self?.answerQuestion(id, answers) },
       releaseQuestion: { [weak self] id in self?.releaseQuestion(id) },
       pickOption: { [weak self] id, i in self?.pickOption(id, i) },
+      pickPomodoro: { [weak self] layout in self?.pickPomodoro(layout) },
       questionNext: { [weak self] id in self?.questionNext(id) },
       questionBack: { [weak self] id in
         guard let self, let i = self.ui.questionIndex[id], i > 0 else { return }
@@ -1805,8 +2001,57 @@ final class NotchController {
     )
   }
 
+  /// The Settings window ("All settings…" on the quick page, the menu-bar item, Spotlight). An
+  /// open panel closes first: the window is where the user works now.
   func openSettings() {
+    if expandedID != nil {
+      // The window takes the keyboard next: re-activating the app the panel came from first
+      // could put the window behind it.
+      previousApp = nil
+      collapse()
+    }
     settingsWindow?.show()
+  }
+
+  /// ⚙ in the panel band: the open panel turns into Quick settings, or back into the list.
+  private func toggleQuickSettings() {
+    guard expandedID != nil else { return }
+    if ui.quickSettings {
+      leaveQuickSettings()
+    } else {
+      quickSettingsSeen = waitingIDs()
+      ui.quickSettings = true
+    }
+    refresh()
+  }
+
+  /// The chooser or Quick settings cover the open panel's cards and rows: nothing behind them
+  /// may be decided or driven by keys.
+  private var panelCovered: Bool { expandedID != nil && (ui.pomoChooser || ui.quickSettings) }
+
+  /// Requests and questions waiting when Quick settings opened: one that arrives later brings
+  /// the list back (`refresh`), so nothing waits unseen behind the page.
+  private var quickSettingsSeen: Set<String> = []
+
+  private func waitingIDs() -> Set<String> {
+    Set(store.pending.map(\.id) + store.questions.map(\.id))
+  }
+
+  /// Back to the list from Quick settings. The cards come on screen again, so they wait the
+  /// new-card delay before a key or a button decides them, like a card that just arrived.
+  private func leaveQuickSettings() {
+    guard ui.quickSettings else { return }
+    ui.quickSettings = false
+    let now = Date()
+    ui.pagerArmedAt = max(ui.pagerArmedAt, now.addingTimeInterval(SessionStore.armDelayNew))
+    // The rows come back under a still pointer: the second click of a double-click on
+    // "‹ Back" must not land on one (focus, hide, pin).
+    disarmRowClicks()
+    if let q = store.questions.first {
+      ui.questionArmedAt[q.id] = max(
+        ui.questionArmedAt[q.id] ?? .distantPast, now.addingTimeInterval(QuestionAnswerView.armDelay))
+    }
+    scheduleArmTick()
   }
 
   /// Whether a click on a row may act now (see `rowClicksArmedAt`); a dropped one is logged.
@@ -1993,7 +2238,10 @@ final class NotchController {
     let notch = TopEdgeRect.hanging(minX: cx - g.notchWidth / 2, width: g.notchWidth, top: top, depth: depth)
     switch s.state.mode {
     case .collapsed:
-      guard notch.contains(p), s.isLive(hasSessions: live, pill: pill, timerEar: modules.timerEar(on: g))
+      guard notch.contains(p),
+        s.isLive(
+          hasSessions: live, pill: pill, timerEar: modules.timerEar(on: g),
+          vpnEar: vpnEarWidth(on: g, live: live))
       else { return false }
       expand(s.displayID, reason: .click)
       return true
@@ -2024,6 +2272,45 @@ final class NotchController {
   }
 
   // MARK: - Debug
+
+  /// `/debug/state` `ui.vpn`: the module, its phase and what the ear shows now.
+  private func debugVPN() -> JSONValue {
+    let vpn = modules.vpn
+    let status = vpn.status
+    let phase: String
+    switch status.phase {
+    case .off: phase = "off"
+    case .connecting: phase = "connecting"
+    case .connected: phase = "connected"
+    case .dropped: phase = "dropped"
+    case .failed: phase = "failed"
+    }
+    let ear: String? = VPNEar.look(status, mode: settings.mode, at: Date()).map {
+      switch $0 {
+      case .locked: return "locked"
+      case .connecting(let looping): return looping ? "connecting" : "connecting_rest"
+      case .dropped: return "dropped"
+      case .alert: return "alert"
+      }
+    }
+    let oneShot: JSONValue = vpn.oneShot.map { shot in
+      let moment: String
+      switch shot.moment {
+      case .connecting: moment = "connecting"
+      case .connected: moment = "connected"
+      case .dropped: moment = "dropped"
+      case .failed: moment = "failed"
+      }
+      return .object(["moment": .string(moment), "id": .int(shot.id)])
+    } ?? .null
+    return .object([
+      "enabled": .bool(vpn.enabled), "phase": .string(phase),
+      "ear": ear.map { .string($0) } ?? .null,
+      "interface": status.interface.map { .string($0) } ?? .null,
+      "failed_seen": .bool(status.failedSeen), "revealed": .bool(ui.vpnRevealed),
+      "one_shot": oneShot,
+    ])
+  }
 
   func debugUIState() -> JSONValue {
     let live = hasSessions
@@ -2080,10 +2367,41 @@ final class NotchController {
         "file_error": systemFocusWatcher?.lastError.map { .string($0) } ?? .null,
         "file_path": systemFocusWatcher.map { .string($0.path) } ?? .null,
       ]),
+      "mode": .object([
+        "chosen": .string(settings.alertMode.rawValue),
+        "now": .string(settings.alertState.mode.rawValue),
+        "reason": settings.alertState.reason.map { .string($0.rawValue) } ?? .null,
+        "floor": .string(settings.alertState.floor.rawValue),
+        "dnd_means": .string(settings.dndMeans.rawValue),
+        "detect_calls": .bool(settings.detectCalls),
+        "microphone": .bool(settings.micInUse), "camera": .bool(settings.cameraInUse),
+        "microphone_ending": .bool(settings.micEnding),
+        "camera_ending": .bool(settings.cameraEnding),
+        "raw_microphone": callWatcher.map { .bool($0.raw.microphone) } ?? .null,
+        "raw_camera": callWatcher.map { .bool($0.raw.camera) } ?? .null,
+      ]),
       "module_notes": .object(debugNotesFired.mapValues { .int($0) }),
+      "vpn": debugVPN(),
       "display_mode": .string(settings.displayMode.rawValue),
       "density": .string(settings.density.rawValue), "pinned": .bool(ui.pinned),
       "key_mode": .bool(ui.keyMode),
+      "pomodoro_chooser": .bool(ui.pomoChooser),
+      "quick_settings": .bool(ui.quickSettings),
+      "timer_alarm": modules.timerAlarm.map {
+        .object(["muted": .bool($0.muted), "trackpad": .bool(modules.trackpadWatching)])
+      } ?? .null,
+      "timer": .string({
+        switch modules.timer.state {
+        case .idle: return "idle"
+        case .running: return "running"
+        case .paused: return "paused"
+        case .finished: return "finished"
+        }
+      }()),
+      // The running Pomodoro's layout ("25/5/15x4"), nil with none.
+      "pomodoro": modules.pomodoro.map {
+        .string("\($0.focusMinutes)/\($0.shortMinutes)/\($0.longMinutes)x\($0.roundsBeforeLong)")
+      } ?? .null,
       "selected_card": ui.selectedCardID.map { .string($0) } ?? .null,
       "slot_card": RowKind.slotCard(store: store, ui: ui).map { .string($0.id) } ?? .null,
       "more_card": ui.moreCardID.map { .string($0) } ?? .null,
@@ -2166,10 +2484,14 @@ final class NotchController {
         let role: HotKeyRole? = HotKeyRole.allCases.first { "\($0)" == g }
         let phase = json["phase"]?.stringValue ?? "press"
         if let role {
+          debugKeyless = true
+          defer { debugKeyless = false }
           if phase != "up" { hotKeyEvent(role, pressed: true) }
           if phase != "down" { hotKeyEvent(role, pressed: false) }
         }
       }
+      // The Pomodoro chooser, without making it key (tests must not take the user's keyboard).
+      if json["pomodoro_chooser"] == .bool(true) { openPomodoroChooser(makeKey: false) }
       // Keyboard mode without making the panel key (tests must not take the user's keyboard).
       if json["key_mode"] == .bool(true), let id = activeID ?? primaryID {
         ui.keyMode = true
@@ -2182,7 +2504,9 @@ final class NotchController {
           "cmd_return": (36, true, false), "cmd_shift_return": (36, true, true),
           "cmd_delete": (51, true, false), "left": (123, false, false),
           "right": (124, false, false), "down": (125, false, false), "up": (126, false, false),
-          "esc": (53, false, false), "return": (36, false, false), "space": (49, false, false)
+          "esc": (53, false, false), "return": (36, false, false), "space": (49, false, false),
+          "1": (18, false, false), "2": (19, false, false), "3": (20, false, false),
+          "4": (21, false, false)
         ]
         // phase: "down", "up" or (default) a full press; repeat: an auto-repeat key-down.
         let phase = json["phase"]?.stringValue ?? "press"
@@ -2206,6 +2530,28 @@ final class NotchController {
       wings.markOnly = b
     }
     if json["open_settings"] == .bool(true) { openSettings() }
+    // The modes: {"alert_mode": "quiet"}, {"dnd_means": "meeting"}, {"detect_calls": false},
+    // {"focus_active": true} (the backup Focus value), and the call signals a demo instance
+    // takes instead of a watcher: {"calls": {"microphone": true, "camera": false}}.
+    if let m = json["alert_mode"]?.stringValue, let v = AlertMode(rawValue: m) {
+      settings.alertMode = v
+    }
+    if let m = json["dnd_means"]?.stringValue, let v = AlertMode(rawValue: m), v != .normal {
+      settings.dndMeans = v
+    }
+    if case .bool(let b)? = json["detect_calls"] { settings.detectCalls = b }
+    if case .bool(let b)? = json["focus_active"] { settings.focusActive = b }
+    if let calls = json["calls"], NotchSettings.isDemo {
+      if case .bool(let b)? = calls["microphone"] { settings.micInUse = b }
+      if case .bool(let b)? = calls["camera"] { settings.cameraInUse = b }
+      if case .bool(let b)? = calls["microphone_ending"] { settings.micEnding = b }
+      if case .bool(let b)? = calls["camera_ending"] { settings.cameraEnding = b }
+    }
+    // Quick settings in the open panel (the panel opens first when it is closed).
+    if json["quick_settings"] == .bool(true) {
+      if expandedID == nil, let id = primaryID { expand(id, reason: .click) }
+      if expandedID != nil, !ui.quickSettings { toggleQuickSettings() }
+    }
     // {"set_shortcut": {"role": "allow", "keys": [keyCode, carbonModifiers]}} (the recorder's
     // path) and {"reset_shortcuts": true}.
     var shortcutError: JSONValue = .null
@@ -2236,6 +2582,8 @@ final class NotchController {
       settings.displayMode = v
     }
     if let p = json["pin"], case .bool(let b) = p { ui.pinned = b }
+    // Debug: the VPN clasp/footer click ("which VPN"), for snapshots and e2e.
+    if case .bool(let b)? = json["vpn_reveal"] { ui.vpnRevealed = b }
     // {"hide": "<session id>"} / {"unhide_all": true}: the row's hide button and "Show all".
     if let id = json["hide"]?.stringValue { store.hide(sessionID: id) }
     if json["unhide_all"] == .bool(true) { store.unhideAll() }
@@ -2282,6 +2630,7 @@ final class NotchController {
     if json["timer_toggle"] != nil { modules.toggleTimer() }
     if json["pomodoro_start"] != nil { modules.startPomodoro() }
     if json["timer_end_soon"] != nil { modules.debugEndSoon() }
+    if json["timer_reset"] != nil { modules.resetTimer() }
     // {"menu_reach": 300 | null}: the front app's menu width the ears beside the notch plan
     // around (the test copy has no Accessibility access to read it).
     if let r = json["menu_reach"] {

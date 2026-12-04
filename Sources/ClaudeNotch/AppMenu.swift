@@ -33,7 +33,7 @@ final class AppMenuController: NSObject {
     menu.addItem(settings)
 
     let hooks = NSMenuItem(
-      title: loc("Claude Code hooks…"), action: #selector(showHookInstall), keyEquivalent: "")
+      title: loc("Claude Code connection…"), action: #selector(showHookInstall), keyEquivalent: "")
     hooks.target = self
     menu.addItem(hooks)
 

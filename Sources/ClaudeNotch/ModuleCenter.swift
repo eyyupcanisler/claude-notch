@@ -38,20 +38,25 @@ final class ModuleCenter {
   /// Set while the timer runs a Pomodoro cycle (focus / breaks), nil for a plain timer.
   private(set) var pomodoro: Pomodoro?
   @ObservationIgnored private var timerTask: Task<Void, Never>?
-  /// The timer's last phase change (a break started, a break or the timer ended): the ears
-  /// flash with it, so it is seen even in a Focus, when no sound plays and no note shows.
-  private(set) var timerFlash: TimerFlash?
-  /// The flash the ears last played (one flash plays once, also when the ears come out late).
-  @ObservationIgnored var timerFlashPlayed: [String: Int] = [:]
+  /// A phase ended (a break started, a break or the timer ended) and the user has not seen it
+  /// yet: the timer's ears turn violet until they open the notch, click the timer or start
+  /// the next phase (`acknowledgeTimerAlarm`). Seen also in a Focus, when no sound plays and
+  /// no note shows; with the chime muted the trackpad answers a resting finger with pulses.
+  private(set) var timerAlarm: TimerAlarm?
+  /// Notices a finger resting on the trackpad while a muted alarm waits.
+  @ObservationIgnored private let trackpad = TrackpadWatch()
+  @ObservationIgnored private var pulseWindowTask: Task<Void, Never>?
+  /// After `TimerAlarm.pulseWindow` the violet stays but stops breathing (no animation runs
+  /// for hours while the user is away).
+  private(set) var timerAlarmCalm = false
+  @ObservationIgnored private var calmTask: Task<Void, Never>?
+  /// Whether the user sees the timer right now (the open panel's list shows its tile): a new
+  /// alarm is then seen at once. Set by the controller.
+  @ObservationIgnored var timerSeenNow: (() -> Bool)?
   /// A plain timer that just ended keeps its ear out (00:00) for `doneLinger`.
   private(set) var timerDoneShowing = false
   @ObservationIgnored private var doneTask: Task<Void, Never>?
   static let doneLinger: Duration = .seconds(30)
-
-  struct TimerFlash: Equatable {
-    var id: Int
-    var at: Date
-  }
 
   // MARK: Battery state
   @ObservationIgnored private var battery: BatteryMonitor?
@@ -61,6 +66,17 @@ final class ModuleCenter {
   let weather = WeatherModule()
   let usage = UsageModule()
   let google = GoogleCalendarModule()
+  /// VPN state: the lock ear, the panel's footer and clasp (`VPNMonitor`).
+  let vpn = VPNMonitor()
+
+  /// What the VPN lock ear right of the notch shows now (nil: no ear). The steady lock in every
+  /// mode, the moments' looks in Normal only (`VPNEar.look`).
+  var vpnEarLook: VPNEarLook? { VPNEar.look(vpn.status, mode: settings.mode, at: vpn.now) }
+
+  /// The open panel's VPN footer line now (nil: none), as `VPNFooter.make` builds it.
+  func vpnFooter(revealed: Bool) -> VPNFooter? {
+    VPNFooter.make(vpn.status, revealed: revealed, at: vpn.now)
+  }
 
   /// Ears beside the notch while the panel is closed: Spotify is playing.
   var earsVisible: Bool { settings.spotifyEnabled && spotify.isPlaying }
@@ -75,6 +91,8 @@ final class ModuleCenter {
   init(settings: NotchSettings) {
     self.settings = settings
     timer = FocusTimer(duration: TimeInterval(settings.timerMinutes * 60))
+    vpn.alertMode = { [settings] in settings.mode }
+    vpn.onMoment = { [weak self] moment in self?.vpnMoment(moment) }
     apply()
     track()
   }
@@ -93,6 +111,7 @@ final class ModuleCenter {
       _ = settings.shelfDeletePinsWhenOff
       _ = settings.weatherEnabled
       _ = settings.usageEnabled
+      _ = settings.vpnEnabled
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.apply()
@@ -108,6 +127,7 @@ final class ModuleCenter {
     shelf.setEnabled(settings.shelfEnabled)
     weather.setEnabled(settings.weatherEnabled)
     usage.setEnabled(settings.usageEnabled)
+    vpn.setEnabled(settings.vpnEnabled)
     if usage.onNote == nil {
       usage.onNote = { [weak self] note in self?.onNote?(note) }
     }
@@ -253,8 +273,8 @@ final class ModuleCenter {
           title: item.title,
           subtitle: sub.joined(separator: " · "), digits: until.digits, unit: until.unit,
           link: item.joinURL, validUntil: item.start))
-      // A Focus drops the note (`WingPlanner`), and its chime with it.
-      if FocusIslands.playsModuleSound(focusActive: settings.focusOn) { settings.play("Tink") }
+      // Quiet and Meeting drop the note (`NotchController.moduleNote`), and its chime with it.
+      if settings.mode.playsSounds { settings.play("Tink") }
     }
     nextEvent = CalendarReminder.next(events, now: now)
     scheduleCalendarWake(now)
@@ -299,6 +319,15 @@ final class ModuleCenter {
     }
   }
 
+  // MARK: - Shelf switch
+
+  /// Turning the shelf off now would delete pinned items ("Delete pinned items when the shelf
+  /// is turned off" is on and some are pinned): the switch asks first, in the window and on
+  /// the quick page.
+  var shelfOffDeletesPins: Bool {
+    settings.shelfEnabled && settings.shelfDeletePinsWhenOff && !shelf.pinned.isEmpty
+  }
+
   // MARK: - Timer
 
   /// A timer runs or is paused: it shows while the panel is closed, beside or under the notch
@@ -307,8 +336,10 @@ final class ModuleCenter {
     switch timer.state {
     case .running, .paused: return settings.timerEnabled
     // A Pomodoro waiting for its next focus block keeps its ears (a play sign: start it from
-    // the panel or with the shortcut); a plain timer's ear stays a little after it ends.
-    case .finished: return settings.timerEnabled && (pomodoro != nil || timerDoneShowing)
+    // the panel or with the shortcut); a plain timer's ear stays a little after it ends, and
+    // as long as its alarm waits to be seen.
+    case .finished:
+      return settings.timerEnabled && (pomodoro != nil || timerDoneShowing || timerAlarm != nil)
     case .idle: return false
     }
   }
@@ -326,8 +357,59 @@ final class ModuleCenter {
     return false
   }
 
-  private func flashTimer() {
-    timerFlash = TimerFlash(id: (timerFlash?.id ?? 0) + 1, at: Date())
+  /// A phase ended: the alarm look starts; with the chime muted the trackpad answers touches
+  /// for `TimerAlarm.pulseWindow` (a finger already resting on it answers at once).
+  private func raiseTimerAlarm(muted: Bool) {
+    stopTrackpad()
+    calmTask?.cancel()
+    // Seen at once (the open panel shows the timer's tile): no alarm, no trackpad watch.
+    if timerSeenNow?() == true {
+      timerAlarm = nil
+      return
+    }
+    timerAlarm = TimerAlarm(raisedAt: Date(), muted: muted)
+    timerAlarmCalm = false
+    calmTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(TimerAlarm.pulseWindow))
+      guard !Task.isCancelled else { return }
+      self?.timerAlarmCalm = true
+    }
+    if muted {
+      trackpad.onTouchDown = { [weak self] in self?.trackpadTouched() }
+      if trackpad.start() {
+        pulseWindowTask = Task { [weak self] in
+          try? await Task.sleep(for: .seconds(TimerAlarm.pulseWindow))
+          guard !Task.isCancelled else { return }
+          self?.stopTrackpad()
+        }
+      }
+    }
+  }
+
+  private func trackpadTouched() {
+    guard let alarm = timerAlarm, alarm.answersTouch(at: Date()) else {
+      stopTrackpad()
+      return
+    }
+    TrackpadPulse.play()
+  }
+
+  private func stopTrackpad() {
+    pulseWindowTask?.cancel()
+    pulseWindowTask = nil
+    trackpad.stop()
+  }
+
+  /// Debug: the trackpad watch runs (a muted alarm waits, within its pulse window).
+  var trackpadWatching: Bool { trackpad.running }
+
+  /// The user saw the alarm (opened the notch, clicked the timer) or acted on the timer.
+  func acknowledgeTimerAlarm() {
+    guard timerAlarm != nil else { return }
+    timerAlarm = nil
+    timerAlarmCalm = false
+    calmTask?.cancel()
+    stopTrackpad()
   }
 
   /// The notch grows down with the time inside on screen `g`: the style "under the notch", or
@@ -382,11 +464,11 @@ final class ModuleCenter {
     startTimer(minutes: d)
   }
 
-  /// Starts a Pomodoro cycle at its first focus block (25 / 5, long 15 after 4).
-  func startPomodoro() {
-    var p = Pomodoro(
-      focus: settings.pomoFocus, short: settings.pomoShort, long: settings.pomoLong,
-      rounds: settings.pomoRounds)
+  /// Starts a Pomodoro cycle at its first focus block: `layout` (a pick in the ⌃⌥P chooser or
+  /// the ⏲ menu, for this cycle only), or the Settings layout.
+  func startPomodoro(_ layout: PomodoroLayout? = nil) {
+    acknowledgeTimerAlarm()
+    var p = (layout ?? settings.pomoLayout).pomodoro
     p.reset()
     pomodoro = p
     run(minutes: p.minutes(.focus))
@@ -394,12 +476,14 @@ final class ModuleCenter {
 
   /// Pomodoro waiting between phases (a break ended): starts the next focus block.
   func startNextPhase() {
+    acknowledgeTimerAlarm()
     guard let p = pomodoro else { return }
     run(minutes: p.minutes(p.phase))
   }
 
   /// Starts a fresh timer of `minutes` (the band's timer menu); the tile appears with it.
   func startTimer(minutes: Int) {
+    acknowledgeTimerAlarm()
     pomodoro = nil
     settings.timerMinutes = minutes
     run(minutes: minutes)
@@ -428,11 +512,13 @@ final class ModuleCenter {
 
   /// Tile tap: pause / resume.
   func toggleTimer() {
+    acknowledgeTimerAlarm()
     timer.toggle(at: Date())
     scheduleTimer()
   }
 
   func resetTimer() {
+    acknowledgeTimerAlarm()
     timerDraft = nil
     timerDoneShowing = false
     pomodoro = nil
@@ -449,10 +535,10 @@ final class ModuleCenter {
     timerTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
       guard !Task.isCancelled, let self, self.timer.settle(at: Date()) else { return }
-      self.flashTimer()
-      if FocusIslands.playsModuleSound(focusActive: self.settings.focusOn) {
-        self.settings.play("Glass")
-      }
+      let muted = TimerAlarm.chimeMuted(
+        mode: self.settings.mode, quietHours: self.settings.isQuiet())
+      if !muted { self.settings.play("Glass") }
+      self.raiseTimerAlarm(muted: muted)
       let id = "timer:\(Int(end.timeIntervalSince1970))"
       guard var p = self.pomodoro else {
         self.timerDoneShowing = true
@@ -501,6 +587,26 @@ final class ModuleCenter {
         source: .shelf, id: "shelf:\(item.id)", title: loc("Added to the shelf"),
         subtitle: loc("Image · \(String(w))×\(String(h))"), validUntil: Date().addingTimeInterval(10)))
   }
+
+  // MARK: - VPN
+
+  /// A VPN moment that plays (Normal only; `VPNMonitor` drops the others). A failure also
+  /// gets a wing note, after the shake has had its time; it is dropped when the failure is
+  /// already over by then, and by the controller while the panel is open or outside Normal.
+  /// No sound for any VPN moment.
+  private func vpnMoment(_ moment: VPNMoment) {
+    guard let note = moment.note(at: Date()) else { return }
+    vpnNoteTask?.cancel()
+    vpnNoteTask = Task { [weak self] in
+      try? await Task.sleep(for: Self.vpnNoteDelay)
+      guard !Task.isCancelled, let self, case .failed = self.vpn.status.phase else { return }
+      self.onNote?(note)
+    }
+  }
+
+  @ObservationIgnored private var vpnNoteTask: Task<Void, Never>?
+  /// The failed shake runs first; its wing note follows.
+  static let vpnNoteDelay: Duration = .milliseconds(700)
 
   // MARK: - Battery
 

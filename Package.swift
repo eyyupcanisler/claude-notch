@@ -21,6 +21,12 @@ let package = Package(
       name: "ClaudeNotchCoreTests",
       dependencies: ["ClaudeNotchCore"],
       swiftSettings: [.swiftLanguageMode(.v6)]
+    ),
+    // Offscreen renders of app views, for layout that only the drawn pixels can show.
+    .testTarget(
+      name: "ClaudeNotchTests",
+      dependencies: ["ClaudeNotch", "ClaudeNotchCore"],
+      swiftSettings: [.swiftLanguageMode(.v6)]
     )
   ]
 )
