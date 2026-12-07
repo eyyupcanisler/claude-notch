@@ -260,7 +260,10 @@ struct TickArc: Shape {
     let cx = rect.midX, cy = rect.maxY
     let r2 = min(rect.width / 2, rect.height)
     let r1 = r2 * 0.55
-    let lit = track ? count : Int((progress * Double(count)).rounded(.down))
+    // Clamped: an interrupted hold animation can pass a progress below 0 (or not finite),
+    // and `0..<lit` with a negative `lit` traps.
+    let filled = progress.isFinite ? (progress * Double(count)).rounded(.down) : 0
+    let lit = track ? count : min(count, max(0, Int(filled)))
     for i in 0..<lit {
       let a = Double.pi * (1 - Double(i) / Double(count - 1))
       p.move(to: CGPoint(x: cx + r1 * cos(a), y: cy - r1 * sin(a)))
