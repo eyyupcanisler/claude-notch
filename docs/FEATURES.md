@@ -256,10 +256,16 @@ are left out of the list) and the line under the mode says why ("The camera is i
 still applies, and your choice is kept for when the automatic one ends. To override a wrong
 detection, turn *Detect calls* off.
 
-Settings → *Bildirimler → Odağı açık say* (Notifications → Treat Focus as on; default off) is a
-backup: Focus counts as on when macOS or this switch says so. If the app cannot read that file
-(missing, or blocked by privacy settings; the Notifications tab then says *macOS Odak durumu
-okunamıyor* (Can't read the macOS Focus state)), two Shortcuts automations can switch it for you:
+**Full Disk Access.** macOS lets an app read that file only with Full Disk Access; without it,
+a Focus does not change the mode, and every sound and wing goes on as in Normal. Settings →
+Notifications then says so in orange ("Can't read the macOS Focus state, so Do Not Disturb
+doesn't quiet ClaudeNotch.") with an **Open Full Disk Access…** button. Turn ClaudeNotch on in
+that list (macOS often lists it already, switched off, after the app first tried to read the
+file), then quit and reopen it.
+
+Settings → Notifications → *Act as if Focus is on* (default off) is a backup: Focus counts as
+on when macOS or this switch says so. If you would rather not give Full Disk Access (or the
+file is missing), two Shortcuts automations can switch it for you:
 
 1. Shortcuts → Settings → Advanced: turn on **Allow Running Scripts**.
 2. Automation → New Automation → **Focus** → Do Not Disturb → **When Turning On**, Run

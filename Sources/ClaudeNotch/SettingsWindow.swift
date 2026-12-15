@@ -442,12 +442,7 @@ struct SettingsView: View {
             }
           }
           if settings.systemFocus == .unknown && !NotchSettings.isDemo {
-            Label(
-              "Can't read the macOS Focus state; use the Shortcuts automations in the README.",
-              systemImage: "exclamationmark.triangle.fill"
-            )
-            .font(.caption).foregroundStyle(.orange)
-            .fixedSize(horizontal: false, vertical: true)
+            FocusAccessNote()
           }
           Toggle(isOn: $settings.terminalBell) {
             HStack(spacing: 4) {

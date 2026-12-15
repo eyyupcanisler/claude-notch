@@ -146,6 +146,12 @@ Change them in Settings → Shortcuts (there is a Caps Lock "Hyper key" preset t
   after Claude Code next updates its status line (send any message).
 - **A click does nothing**: System Settings → Privacy & Security → Automation → ClaudeNotch →
   turn your terminal on.
+- **Do Not Disturb doesn't quiet the notch**: macOS lets ClaudeNotch read the Focus state only
+  with Full Disk Access. System Settings → Privacy & Security → **Full Disk Access** → turn
+  ClaudeNotch on (it is often listed already, switched off), then quit and reopen it. Settings
+  → Notifications says so too, with a button to that page. Without Full Disk Access, two
+  Shortcuts automations can tell the app instead:
+  [the steps](docs/FEATURES.md#normal-quiet-meeting-do-not-disturb-and-calls).
 - **See what happened**: `log show --last 1h --style compact --predicate 'subsystem == "com.eyyupcan.claudenotch"'`
 
 ## Build it yourself

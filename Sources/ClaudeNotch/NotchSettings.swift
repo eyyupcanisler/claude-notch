@@ -271,7 +271,7 @@ final class NotchSettings {
       defaults.set(hideIslandsWhileTerminalInFront, forKey: TerminalIslands.defaultsKey)
     }
   }
-  /// The backup Focus value: Shortcuts automations (or Settings > "Treat Focus as on") switch
+  /// The backup Focus value: Shortcuts automations (or Settings > "Act as if Focus is on") switch
   /// it from outside; `reloadFocusActive` reads their value. Off by default. What the app acts
   /// on is `focusOn`, which also follows macOS itself (`systemFocus`, see `FocusIslands`).
   var focusActive: Bool {

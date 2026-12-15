@@ -487,10 +487,17 @@ söyler ("Kamera kullanılıyor: bitene kadar Toplantı."). Daha güçlü bir mo
 seçebilirsiniz; kendi seçiminiz saklanır ve otomatik olan bitince geri gelir. Yanlış bir
 algılamayı geçersiz kılmak için **Aramaları algıla**’yı kapatın.
 
-Ayarlar > Bildirimler > **Odağı açık say** (varsayılan: kapalı) bir yedektir: macOS ya da bu
-düğme açık diyorsa Odak açık sayılır. Uygulama bu dosyayı okuyamıyorsa (dosya yok ya da gizlilik
-ayarları engelliyor; Bildirimler sekmesinde o zaman "macOS Odak durumu okunamıyor" yazar), düğmeyi
-iki Kestirmeler otomasyonu sizin yerinize açıp kapatabilir:
+**Tam Disk Erişimi.** macOS bu dosyayı yalnızca Tam Disk Erişimi olan bir uygulamanın okumasına izin verir;
+bu izin yoksa Odak modu değiştirmez, her ses ve kanat Normal’deki gibi sürer. Ayarlar >
+Bildirimler o zaman bunu turuncu yazıyla söyler ("macOS Odak durumu okunamıyor, bu yüzden
+Rahatsız Etme ClaudeNotch’u sessizleştirmiyor.") ve bir **Tam Disk Erişimi’ni aç…** düğmesi
+gösterir. Sistem Ayarları > Gizlilik ve Güvenlik > Tam Disk Erişimi listesinde ClaudeNotch’u
+açın (uygulama dosyayı ilk kez okumaya çalıştıktan sonra macOS onu çoğu zaman listeye kapalı
+olarak ekler), sonra uygulamadan çıkıp yeniden açın.
+
+Ayarlar > Bildirimler > **Odak açıkmış gibi davran** (varsayılan: kapalı) bir yedektir: macOS ya da bu
+düğme açık diyorsa Odak açık sayılır. Tam Disk Erişimi vermek istemiyorsanız (ya da dosya
+yoksa), düğmeyi iki Kestirmeler otomasyonu sizin yerinize açıp kapatabilir:
 
 1. Kestirmeler > Ayarlar > İleri Düzey: **Betikleri Çalıştırmaya İzin Ver**'i açın.
 2. Otomasyon > Yeni Otomasyon > **Odak** > Rahatsız Etme > **Açılırken**, Hemen Çalıştır. Şu
