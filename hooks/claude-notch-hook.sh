@@ -45,6 +45,10 @@ OWN_PID="${CLAUDE_PID:-}"
 case "$OWN_PID" in "" | *[!0-9]*) OWN_PID="" ;; esac
 CLAUDE_TTY=""
 CLAUDE_PID=""
+# The claude found without a terminal, and its parent: checked below for a headless run inside
+# a chat.
+DETACHED_PID=""
+DETACHED_PPID=""
 p="$PPID"
 for _ in 1 2 3 4 5 6 7 8; do
   case "$p" in "" | *[!0-9]*) break ;; esac
@@ -66,6 +70,9 @@ for _ in 1 2 3 4 5 6 7 8; do
       if [ "$t" != "??" ]; then
         CLAUDE_TTY="/dev/$t"
         CLAUDE_PID="$p"
+      else
+        DETACHED_PID="$p"
+        DETACHED_PPID="$pp"
       fi
       break
       ;;
@@ -78,6 +85,64 @@ case "$CLAUDE_TTY" in
   /dev/ttys[0-9]*) ;;
   *) CLAUDE_TTY="" CLAUDE_PID="" ;;
 esac
+
+# Whether pid $1 runs in print mode (`claude -p` / `--print`): a word of its command line.
+is_print_run() {
+  local args
+  args="$(ps -ww -o args= -p "$1" 2>/dev/null)" || return 1
+  case " $args " in
+    *" -p "* | *" --print "*) return 0 ;;
+  esac
+  return 1
+}
+
+is_shell() {
+  case "$1" in
+    sh | bash | zsh | dash | fish | ksh | mksh | tcsh | csh) return 0 ;;
+  esac
+  return 1
+}
+
+# Whether the run whose parent is pid $1 was started by a command of a Claude Code chat with a
+# terminal: walking up, the first such chat has a shell right below it on the way (its Bash
+# tool, a hook or a script runs through one). Anything may sit between that shell and the run
+# (`time`, a Python or shell script that starts the runs, another headless run). A claude that
+# a chat starts directly, with no shell (a worker it supervises), does not count. An npm
+# install runs as `node`: that counts when its command line names claude.
+under_a_chat() {
+  local q="$1" below="claude" line t pp comm name i
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    case "$q" in "" | *[!0-9]*) return 1 ;; esac
+    [ "$q" -gt 1 ] || return 1
+    line="$(ps -o tty=,ppid=,comm= -p "$q" 2>/dev/null)" || return 1
+    read -r t pp comm <<<"$line"
+    name="${comm##*/}"
+    name="${name#-}"
+    case "$comm" in */claude/versions/*) name="claude" ;; esac
+    if [ "$name" = "node" ]; then
+      case "$(ps -ww -o args= -p "$q" 2>/dev/null)" in *claude*) name="claude" ;; esac
+    fi
+    if [ "$name" = "claude" ] && [ -n "$t" ] && [ "$t" != "??" ]; then
+      is_shell "$below"
+      return
+    fi
+    below="$name"
+    q="$pp"
+  done
+  return 1
+}
+
+# A headless run started from inside a chat (`claude -p` from its Bash tool, a script it runs,
+# a fan-out of `claude -p` workers) is part of that chat's turn, not a chat of its own, so it
+# sends nothing: no row in the notch, no "done" chime and wing for each run, no card. On
+# 14 Dec 2026 a chat that measured six folders with `claude -p "Reply with just: ok"` made
+# the notch chime "done" six times. Only a run in print mode, without a terminal, started by
+# a command of a chat that has one is left out; any other claude reports as before (an
+# editor's or the desktop app's chat has no terminal either, but no chat above it). The run
+# then behaves as it would without the notch: a permission or question stays with the run.
+if [ -n "$DETACHED_PID" ] && is_print_run "$DETACHED_PID" && under_a_chat "$DETACHED_PPID"; then
+  exit 0
+fi
 
 # Git branch of the session's cwd, only on SessionStart / UserPromptSubmit, capped at 300 ms.
 git_branch() {

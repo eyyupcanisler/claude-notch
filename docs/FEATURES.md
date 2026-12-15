@@ -195,6 +195,14 @@ Claude Code ── hook ──▶ hooks/claude-notch-hook.sh ── curl ──�
   sorularını çentikte yanıtla* (Answer Claude's questions in the notch) off, the app answers that hook empty at once, so Claude Code asks in
   the terminal as usual and the fire-and-forget `PreToolUse` / `PermissionRequest` events only
   tell the notch that Claude is asking.
+- A headless run started from inside a chat (`claude -p` from its Bash tool, a script it runs,
+  a fan-out of `claude -p` workers) is part of that chat's work, so the hook sends nothing
+  for it: no row, no "done" chime or wing for each run, no card. The hook knows such a run
+  by three things together: print mode (`-p` / `--print`), no terminal, and a Claude Code
+  chat with a terminal above it whose shell (its Bash tool, a hook, a script) started it. Any
+  other claude reports as before, including a `claude -p` you start in a terminal yourself,
+  a chat that another claude starts directly (no shell in between), and the chats of editors
+  and Claude's desktop app.
 
 ## Shortcuts
 
