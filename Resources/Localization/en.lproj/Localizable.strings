@@ -496,7 +496,7 @@
 "%lld / %lld · long %lld after %lld" = "%lld / %lld · long %lld after %lld";
 
 /* Settings clean-up (2026-11-26): window wording, (i) texts, Quick settings in the notch. */
-"Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen (the main screen with the lid closed). All screens: also a pill on every other screen." = "Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen (the main screen with the lid closed). All screens: also a pill on every other screen.";
+"Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen; with the lid closed, the main screen, and only when something needs you or you open the panel. All screens: also a pill on every other screen." = "Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen; with the lid closed, the main screen, and only when something needs you or you open the panel. All screens: also a pill on every other screen.";
 "Session rows" = "Session rows";
 "Compact: one line per session; a session that needs you opens to full size. Detailed: every session at full size." = "Compact: one line per session; a session that needs you opens to full size. Detailed: every session at full size.";
 "Detailed" = "Detailed";

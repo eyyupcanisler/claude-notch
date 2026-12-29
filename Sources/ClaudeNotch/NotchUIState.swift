@@ -148,6 +148,7 @@ final class SurfaceState {
   var chooserHeight: CGFloat = 142
   /// The pill is shown at all (a synthetic pill with nothing to show is hidden).
   var visible = true
+  var restsEmpty = false
   /// The pointer is on the collapsed notch (dwell running): the shape swells a little at once,
   /// so the notch answers before it opens.
   var primed = false
@@ -155,6 +156,10 @@ final class SurfaceState {
   init(geometry: NotchGeometry, isPrimary: Bool) {
     self.geometry = geometry
     self.isPrimary = isPrimary
+  }
+
+  func shows(_ mode: NotchMode, hasSessions: Bool) -> Bool {
+    geometry.hasNotch || mode != .collapsed || (hasSessions && !restsEmpty)
   }
 }
 

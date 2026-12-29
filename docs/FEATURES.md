@@ -177,7 +177,9 @@ long one: what each part does, the settings behind it, and how it works inside.
   them can be allowed or answered: ⌃⌥Y / ⌃⌥N bring the list back first, and a new request does
   too.
 - **Light on the machine.** Event-driven: no polling loops while idle, ~40 MB with the panel
-  closed. Works on external displays too (a pill stands in for the notch).
+  closed. With an external display connected it stays on the notched screen; Settings >
+  Appearance > Screens can also put a pill on the other displays. With the lid closed the
+  main display stays clear until something needs you or you open the panel (⌃⌥Space).
 
 ## How it works
 
