@@ -93,7 +93,7 @@ struct SettingsView: View {
           } label: {
             HStack(spacing: 4) {
               Text("Screens")
-              InfoButton(loc("Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen (the main screen with the lid closed). All screens: also a pill on every other screen."))
+              InfoButton(loc("Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen; with the lid closed, the main screen, and only when something needs you or you open the panel. All screens: also a pill on every other screen."))
             }
           }
           Picker(selection: $settings.density) {

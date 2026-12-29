@@ -219,8 +219,9 @@ struct NotchRootView: View {
     let windowW = NotchMetrics.windowWidth(screen: g.screenFrame.width)
     // The status line and the timer stay while the wings are out (a mark can linger for long);
     // on a screen without a menu bar the wings sit where the line would be, so it waits.
-    let lineMode = mode == .collapsed || (mode == .peek && g.bandHeight > 0)
-    let timerHere = surface.visible && (g.hasNotch || !segments.isEmpty)
+    let lineMode = !surface.restsEmpty
+      && (mode == .collapsed || (mode == .peek && g.bandHeight > 0))
+    let timerHere = surface.visible && !surface.restsEmpty && (g.hasNotch || !segments.isEmpty)
     let pillShown = lineMode && timerHere && modules.timerPill(on: g)
     // The timer's ear beside the notch (the style "beside"): while collapsed, and next to the
     // wings' small mark (it waits while their 4 s text is out).
@@ -415,7 +416,7 @@ struct NotchRootView: View {
         Color.clear
           .frame(
             width: g.notchWidth,
-            height: modules.timerPill(on: g)
+            height: surface.restsEmpty ? g.notchHeight : modules.timerPill(on: g)
               ? NotchMetrics.pillZoneDepth(g) : NotchMetrics.lineZoneDepth(g))
           .contentShape(Rectangle())
           .onTapGesture { tap() }

@@ -6,10 +6,12 @@ import Observation
 enum DisplayMode: String, CaseIterable, Sendable {
   /// Built-in notch, plus a pill on the active screen when that is another one.
   case automatic
-  /// Only the built-in notch (the primary screen when the lid is closed).
+  /// Only the built-in notch. With the lid closed, the primary screen, empty at rest.
   case notchOnly
   /// Built-in notch plus a pill on every other screen.
   case all
+
+  func restsEmpty(hasNotch: Bool) -> Bool { self == .notchOnly && !hasNotch }
 
   var title: String {
     switch self {
@@ -401,7 +403,7 @@ final class NotchSettings {
   init(defaults: UserDefaults = NotchSettings.defaultStore) {
     self.defaults = defaults
     displayMode = DisplayMode(rawValue: defaults.string(forKey: "displayMode") ?? "")
-      ?? .automatic
+      ?? .notchOnly
     density = Density(rawValue: defaults.string(forKey: "density") ?? "") ?? .compact
     statusColors = StatusColorScheme(stored: defaults.string(forKey: StatusColorScheme.defaultsKey))
     let lang = LanguageChoice(stored: defaults.string(forKey: LanguageChoice.defaultsKey))

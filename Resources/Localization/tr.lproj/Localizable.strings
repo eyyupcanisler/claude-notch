@@ -496,7 +496,7 @@
 "%lld / %lld · long %lld after %lld" = "%1$lld / %2$lld · %4$lld turdan sonra uzun %3$lld";
 
 /* Settings clean-up (2026-11-26): window wording, (i) texts, Quick settings in the notch. */
-"Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen (the main screen with the lid closed). All screens: also a pill on every other screen." = "Otomatik: çentikli ekran; çalıştığınız ekran başkaysa orada da bir hap. Sadece çentikli: yalnızca çentikli ekran (kapak kapalıyken ana ekran). Tümü: çentikli ekran ve diğer her ekranda birer hap.";
+"Automatic: the notched screen, and a pill on the screen you work on if it is another one. Notched screen only: just that screen; with the lid closed, the main screen, and only when something needs you or you open the panel. All screens: also a pill on every other screen." = "Otomatik: çentikli ekran; çalıştığınız ekran başkaysa orada da bir hap. Sadece çentikli: yalnızca çentikli ekran; kapak kapalıyken ana ekran, o da yalnızca sizi bekleyen bir şey olduğunda ya da paneli açtığınızda. Tümü: çentikli ekran ve diğer her ekranda birer hap.";
 "Session rows" = "Oturum satırları";
 "Compact: one line per session; a session that needs you opens to full size. Detailed: every session at full size." = "Kompakt: her oturum tek satır; sizi bekleyen oturum tam boyutta açılır. Ayrıntılı: her oturum tam boyutta.";
 "Detailed" = "Ayrıntılı";

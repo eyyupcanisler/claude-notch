@@ -217,6 +217,7 @@ final class NotchController {
         surfaces[g.displayID] = NotchSurface(
           geometry: g, isPrimary: primary, makeRoot: { [unowned self] in self.makeRoot($0) })
       }
+      surfaces[g.displayID]?.state.restsEmpty = settings.displayMode.restsEmpty(hasNotch: g.hasNotch)
       if primary { primaryID = g.displayID }
     }
     for (id, s) in surfaces where !keep.contains(id) {
@@ -330,7 +331,7 @@ final class NotchController {
       } else {
         mode = .collapsed
       }
-      let visible = s.state.geometry.hasNotch || live || mode != .collapsed
+      let visible = s.state.shows(mode, hasSessions: live)
       if mode == .peek, let shown = ui.wings {
         let side = wingSide(shown, geometry: s.state.geometry)
         if s.state.mode != .peek || instant {
@@ -658,11 +659,11 @@ final class NotchController {
     clearStaleRowDrag()
     let p = NSEvent.mouseLocation
     let now = Date()
-    let live = hasSessions
     let ears = modules.earsVisible
     for s in surfaces.values {
+      let live = hasSessions && !s.state.restsEmpty
       let g0 = s.state.geometry
-      let pill = modules.timerPill(on: g0)
+      let pill = modules.timerPill(on: g0) && !s.state.restsEmpty
       let timerEar = g0.hasNotch || live ? modules.timerEar(on: g0, at: now) : 0
       let spotifyLeft = ears && (g0.hasNotch || live) && s.state.mode == .collapsed
       let roundEar = timerEar > 0
@@ -896,7 +897,7 @@ final class NotchController {
     // turns to a pause sign and the time dims. A note would slide the wings out over it, so it
     // comes only when no screen shows the timer.
     let shown = surfaces.values.contains { s in
-      s.state.visible && (modules.timerEar(on: s.state.geometry) > 0
+      s.state.visible && !s.state.restsEmpty && (modules.timerEar(on: s.state.geometry) > 0
         || modules.timerPill(on: s.state.geometry))
     }
     guard !shown else { return }
@@ -2229,9 +2230,9 @@ final class NotchController {
   private func press(at p: NSPoint, on s: NotchSurface) -> Bool {
     clickLog.notice(
       "press at \(Int(p.x)),\(Int(p.y)) on the panel, mode \(s.state.mode.rawValue, privacy: .public)")
-    let live = hasSessions
+    let live = hasSessions && !s.state.restsEmpty
     let g = s.state.geometry
-    let pill = modules.timerPill(on: g)
+    let pill = modules.timerPill(on: g) && !s.state.restsEmpty
     let cx = g.screenFrame.midX
     let top = g.screenFrame.maxY
     let depth = NotchMetrics.collapsedDepth(g, sessions: live, pill: pill)
